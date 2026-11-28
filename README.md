@@ -102,12 +102,32 @@ Variáveis de ambiente do backend:
 | --- | --- |
 | `FIREBASE_PROJECT_ID` | ID do projeto Firebase |
 | `FIREBASE_CREDENTIALS_FILE` | Caminho da chave de conta de serviço, fora do repositório |
+| `FIREBASE_CREDENTIALS_JSON` | Conteúdo da chave em variável de ambiente (usado no Render) |
 | `APP_CORS_ALLOWED_ORIGINS` | Origens permitidas, separadas por vírgula |
 | `APP_AUDIT_SALT` | Sal para pseudonimizar o uid na auditoria |
 | `PORT` | Porta HTTP (o Render injeta) |
 | `APP_AUTH_MODE` | `firebase` em produção |
 
 Nunca versione a chave de conta de serviço. Use o gerenciador de segredos do provedor.
+
+## Deploy
+
+Ambos os serviços rodam no Render, região `oregon`, plano gratuito.
+
+| Serviço | URL |
+| --- | --- |
+| Frontend (Static Site) | https://smart-groceries-web.onrender.com |
+| API (Docker) | https://smart-groceries-api.onrender.com |
+
+O build do frontend recebe `API_BASE` e a configuração pública do Firebase por variável de
+ambiente e gera `environment.prod.ts` com `frontend/scripts/env.mjs`. A API lê a chave de
+serviço de `FIREBASE_CREDENTIALS_JSON`.
+
+O `render.yaml` descreve os dois serviços. Segredos não ficam no repositório.
+
+Passo único no console que não pode ser feito por API: abra **Firebase Console →
+Authentication → Começar** e habilite o método **Anônimo**. Sem isso, o login anônimo retorna
+`CONFIGURATION_NOT_FOUND`.
 
 ## Segurança e privacidade
 
