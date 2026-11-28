@@ -15,6 +15,7 @@ import {
 import { OfflineService } from '../core/offline.service';
 import { RealtimeService } from '../core/realtime.service';
 import { SessionService } from '../core/session.service';
+import { IconComponent } from '../shared/icon';
 
 interface ListResponse {
   items: Item[];
@@ -23,24 +24,18 @@ interface ListResponse {
 
 @Component({
   selector: 'app-list',
-  imports: [FormsModule],
+  imports: [FormsModule, IconComponent],
   templateUrl: './list.page.html',
   styles: [
     `
-      .totals {
-        display: flex;
-        gap: 1.5rem;
-        flex-wrap: wrap;
-        align-items: baseline;
-      }
-      .total-value {
-        font-size: 1.6rem;
-        font-weight: 700;
-      }
-      .item-actions {
-        display: flex;
-        gap: 0.25rem;
-        margin-left: auto;
+      .check {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        min-height: 44px;
+        flex: none;
+        margin: 0;
       }
       .edit-row {
         display: grid;
@@ -54,19 +49,19 @@ interface ListResponse {
           grid-template-columns: 1fr 1fr;
         }
       }
-      .add-form {
-        display: grid;
-        grid-template-columns: 2fr 1fr 90px 90px 120px auto;
+      .check-inline {
+        display: inline-flex;
+        align-items: center;
         gap: 0.5rem;
-        align-items: end;
+        min-height: 44px;
+        margin: 0;
+        color: var(--text);
+        font-size: 0.875rem;
       }
-      @media (max-width: 860px) {
-        .add-form {
-          grid-template-columns: 1fr 1fr;
-        }
-      }
-      .search {
-        max-width: 320px;
+      .edit-actions {
+        grid-column: 1 / -1;
+        display: grid;
+        gap: 0.5rem;
       }
     `,
   ],
@@ -221,10 +216,6 @@ export class ListPage {
 
   protected async toggleBought(item: Item): Promise<void> {
     await this.patchItem(item, { bought: !item.bought });
-  }
-
-  protected async toggleIncluded(item: Item): Promise<void> {
-    await this.patchItem(item, { includedInTotal: !item.includedInTotal });
   }
 
   private async patchItem(item: Item, changes: Partial<ItemInput>): Promise<void> {

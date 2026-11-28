@@ -35,7 +35,7 @@ public class UserService {
     DocumentSnapshot doc = Store.await(store.user(uid).get());
     if (!doc.exists()) {
       Store.awaitValue(
-          store.user(uid).set(Store.map("theme", "AZUL", "createdAt", Store.ts(Instant.now()))));
+          store.user(uid).set(Store.map("theme", "VERDE", "createdAt", Store.ts(Instant.now()))));
       doc = Store.await(store.user(uid).get());
     }
     // Sem login não há onboarding: o primeiro acesso cria a família automaticamente.
@@ -50,7 +50,7 @@ public class UserService {
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("uid", uid);
     out.put("displayName", Store.str(doc, "displayName"));
-    out.put("theme", Store.str(doc, "theme") == null ? "AZUL" : Store.str(doc, "theme"));
+    out.put("theme", Store.str(doc, "theme") == null ? "VERDE" : Store.str(doc, "theme"));
     out.put("householdId", Store.str(doc, "householdId"));
     String hid = Store.str(doc, "householdId");
     if (hid != null && !hid.isBlank()) {

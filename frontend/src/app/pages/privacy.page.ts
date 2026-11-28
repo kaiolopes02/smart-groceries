@@ -53,7 +53,7 @@ import { SessionService } from '../core/session.service';
         @if (consents().length === 0) {
           <p class="muted">Nenhum consentimento registrado.</p>
         } @else {
-          <ul style="list-style: none; padding: 0; margin: 0">
+          <ul class="plain-list">
             @for (consent of consents(); track consent.id) {
               <li class="item">
                 <div class="grow">

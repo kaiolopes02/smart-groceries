@@ -1,13 +1,14 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from './core/auth.service';
 import { RealtimeService } from './core/realtime.service';
 import { SessionService } from './core/session.service';
 import { ThemeService } from './core/theme.service';
+import { IconComponent, IconName } from './shared/icon';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -32,14 +33,13 @@ export class App {
   protected readonly signedIn = computed(() => this.auth.user() !== null);
   protected readonly hasHousehold = computed(() => this.session.profile()?.household != null);
   protected readonly realtimeStatus = this.realtime.status;
-  protected readonly menuOpen = signal(false);
 
-  protected readonly nav = [
-    { path: '/lista', label: 'Lista' },
-    { path: '/favoritos', label: 'Favoritos' },
-    { path: '/historico', label: 'Histórico' },
-    { path: '/familia', label: 'Família' },
-    { path: '/configuracoes', label: 'Configurações' },
+  protected readonly nav: { path: string; label: string; short: string; icon: IconName }[] = [
+    { path: '/lista', label: 'Lista', short: 'Lista', icon: 'list' },
+    { path: '/favoritos', label: 'Favoritos', short: 'Favoritos', icon: 'star' },
+    { path: '/historico', label: 'Histórico', short: 'Histórico', icon: 'clock' },
+    { path: '/familia', label: 'Família', short: 'Família', icon: 'users' },
+    { path: '/configuracoes', label: 'Configurações', short: 'Ajustes', icon: 'settings' },
   ];
 
   protected readonly statusLabel = computed(() => {
@@ -54,12 +54,4 @@ export class App {
         return 'Offline';
     }
   });
-
-  protected toggleMenu(): void {
-    this.menuOpen.update((v) => !v);
-  }
-
-  protected closeMenu(): void {
-    this.menuOpen.set(false);
-  }
 }

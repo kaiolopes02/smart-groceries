@@ -1,27 +1,14 @@
 @if (signedIn()) {
   <header>
     <nav class="app-nav" aria-label="Navegação principal">
-      <a class="brand" routerLink="/lista" (click)="closeMenu()">
-        <span aria-hidden="true">🛒</span> Smart Groceries
+      <a class="brand" routerLink="/lista">
+        <span class="brand-mark" aria-hidden="true"><app-icon name="cart" [size]="18" /></span>
+        Smart Groceries
       </a>
-      <button
-        class="ghost menu-toggle"
-        type="button"
-        [attr.aria-expanded]="menuOpen()"
-        aria-controls="nav-links"
-        (click)="toggleMenu()"
-      >
-        Menu
-      </button>
-      <div id="nav-links" class="links" [class.open]="menuOpen()">
+      <div class="links">
         @if (hasHousehold()) {
           @for (item of nav; track item.path) {
-            <a
-              [routerLink]="item.path"
-              routerLinkActive="active"
-              (click)="closeMenu()"
-              >{{ item.label }}</a
-            >
+            <a [routerLink]="item.path" routerLinkActive="active">{{ item.label }}</a>
           }
         }
       </div>
@@ -48,3 +35,14 @@
   <a routerLink="/termos">Termos de uso</a>
   <span class="muted small">Smart Groceries · dados no Brasil (southamerica-east1)</span>
 </footer>
+
+@if (signedIn() && hasHousehold()) {
+  <nav class="tabbar" aria-label="Seções do app">
+    @for (item of nav; track item.path) {
+      <a [routerLink]="item.path" routerLinkActive="active">
+        <app-icon [name]="item.icon" [size]="22" />
+        <span>{{ item.short }}</span>
+      </a>
+    }
+  </nav>
+}

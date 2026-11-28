@@ -7,7 +7,7 @@ const KEY = 'smart-groceries-theme';
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   private readonly session = inject(SessionService);
-  readonly current = signal<Theme>((localStorage.getItem(KEY) as Theme) ?? 'AZUL');
+  readonly current = signal<Theme>((localStorage.getItem(KEY) as Theme) ?? 'VERDE');
 
   constructor() {
     effect(() => {

@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiError, ApiService } from '../core/api.service';
 import { brl, quantityLabel } from '../core/format';
 import { CATEGORIES, CATEGORY_LABEL, Category, Favorite, UNITS, Unit } from '../core/models';
+import { IconComponent } from '../shared/icon';
 
 interface FavoriteInput {
   name: string;
@@ -14,7 +15,7 @@ interface FavoriteInput {
 
 @Component({
   selector: 'app-favorites',
-  imports: [FormsModule],
+  imports: [FormsModule, IconComponent],
   template: `
     <h1>Favoritos</h1>
     <p class="muted">
@@ -74,7 +75,7 @@ interface FavoriteInput {
             (ngModelChange)="draft.priceCents = Math.round($event * 100)"
           />
         </div>
-        <div style="align-self: end">
+        <div class="align-end">
           <button class="primary" type="submit" [disabled]="busy()">Adicionar</button>
         </div>
       </form>
@@ -135,11 +136,21 @@ interface FavoriteInput {
                 <button type="button" (click)="addToList(favorite)" [disabled]="busy()">
                   Adicionar à lista
                 </button>
-                <button class="ghost icon" type="button" (click)="startEdit(favorite)" aria-label="Editar favorito">
-                  ✏️
+                <button
+                  class="ghost icon"
+                  type="button"
+                  (click)="startEdit(favorite)"
+                  [attr.aria-label]="'Editar favorito: ' + favorite.name"
+                >
+                  <app-icon name="pencil" [size]="18" />
                 </button>
-                <button class="ghost icon" type="button" (click)="remove(favorite)" aria-label="Remover favorito">
-                  🗑️
+                <button
+                  class="ghost icon"
+                  type="button"
+                  (click)="remove(favorite)"
+                  [attr.aria-label]="'Remover favorito: ' + favorite.name"
+                >
+                  <app-icon name="trash" [size]="18" />
                 </button>
               </div>
             </div>

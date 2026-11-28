@@ -1,8 +1,11 @@
-<header class="row">
-  <h1>{{ householdName() }}</h1>
-  <span class="spacer"></span>
-  <button class="ghost" type="button" (click)="load(true)" [disabled]="loading()">
-    Atualizar
+<header class="page-head">
+  <div class="grow">
+    <p class="eyebrow">Lista da família</p>
+    <h1>{{ householdName() }}</h1>
+  </div>
+  <button class="ghost icon" type="button" (click)="load(true)" [disabled]="loading()">
+    <app-icon name="refresh" />
+    <span class="sr-only">Atualizar lista</span>
   </button>
 </header>
 
@@ -13,98 +16,110 @@
   <p class="alert info" role="status">{{ notice() }}</p>
 }
 
-<section class="card" aria-label="Resumo da lista">
-  <div class="totals">
-    <div>
-      <div class="muted small">Total da lista</div>
-      <div class="total-value">{{ brl(summary()?.includedCents ?? 0) }}</div>
-    </div>
-    <div>
-      <div class="muted small">Itens</div>
-      <div class="total-value">{{ summary()?.total ?? 0 }}</div>
-    </div>
-    <div>
-      <div class="muted small">Comprados</div>
-      <div class="total-value">{{ summary()?.bought ?? 0 }}</div>
-    </div>
+<section class="card summary" aria-label="Resumo da lista">
+  <div class="summary-top">
+    <span class="summary-label">Total da lista</span>
+    <strong class="summary-total">{{ brl(summary()?.includedCents ?? 0) }}</strong>
+  </div>
+  <div class="row small muted">
+    <span>{{ summary()?.bought ?? 0 }} de {{ summary()?.total ?? 0 }} comprados</span>
     @for (entry of quantityEntries(); track entry.unit) {
-      <div>
-        <div class="muted small">Quantidade</div>
-        <div>{{ entry.label }}</div>
-      </div>
+      <span aria-hidden="true">·</span>
+      <span>{{ entry.label }}</span>
     }
   </div>
-  <div class="progress" role="progressbar" [attr.aria-valuenow]="progress()" aria-valuemin="0" aria-valuemax="100">
+  <div
+    class="progress"
+    role="progressbar"
+    aria-label="Progresso da lista"
+    [attr.aria-valuenow]="progress()"
+    aria-valuemin="0"
+    aria-valuemax="100"
+  >
     <div [style.width.%]="progress()"></div>
   </div>
-  <p class="small muted">{{ progress() }}% dos itens comprados.</p>
 </section>
 
 <section class="card">
   <h2>Adicionar item</h2>
-  <form class="add-form" (ngSubmit)="add()" novalidate>
-    <div>
-      <label for="new-name">Nome</label>
-      <input id="new-name" name="name" required maxlength="120" [(ngModel)]="draft.name" />
-    </div>
-    <div>
-      <label for="new-category">Categoria</label>
-      <select id="new-category" name="category" [(ngModel)]="draft.category">
-        @for (category of categories; track category) {
-          <option [ngValue]="category">{{ label[category] }}</option>
-        }
-      </select>
-    </div>
-    <div>
-      <label for="new-quantity">Qtd.</label>
+  <form (ngSubmit)="add()" novalidate>
+    <div class="quick-add">
+      <label class="sr-only" for="new-name">Nome do item</label>
       <input
-        id="new-quantity"
-        name="quantity"
-        type="number"
-        min="0.001"
-        step="0.001"
-        [(ngModel)]="draft.quantity"
+        id="new-name"
+        name="name"
+        required
+        maxlength="120"
+        autocomplete="off"
+        placeholder="Arroz, leite, detergente…"
+        [(ngModel)]="draft.name"
       />
+      <button class="primary icon" type="submit" [disabled]="busy()">
+        <app-icon name="plus" />
+        <span class="sr-only">Adicionar</span>
+      </button>
     </div>
-    <div>
-      <label for="new-unit">Unid.</label>
-      <select id="new-unit" name="unit" [(ngModel)]="draft.unit">
-        @for (unit of units; track unit) {
-          <option [ngValue]="unit">{{ unit === 'KG' ? 'kg' : 'un' }}</option>
-        }
-      </select>
-    </div>
-    <div>
-      <label for="new-price">Preço (R$)</label>
-      <input
-        id="new-price"
-        name="price"
-        type="number"
-        min="0"
-        step="0.01"
-        [ngModel]="draft.priceCents / 100"
-        (ngModelChange)="draft.priceCents = Math.round($event * 100)"
-      />
-    </div>
-    <button class="primary" type="submit" [disabled]="busy()">Adicionar</button>
+
+    <details class="more">
+      <summary>Mais opções</summary>
+      <div class="grid-2">
+        <div>
+          <label for="new-category">Categoria</label>
+          <select id="new-category" name="category" [(ngModel)]="draft.category">
+            @for (category of categories; track category) {
+              <option [ngValue]="category">{{ label[category] }}</option>
+            }
+          </select>
+        </div>
+        <div>
+          <label for="new-quantity">Quantidade</label>
+          <input
+            id="new-quantity"
+            name="quantity"
+            type="number"
+            min="0.001"
+            step="0.001"
+            [(ngModel)]="draft.quantity"
+          />
+        </div>
+        <div>
+          <label for="new-unit">Unidade</label>
+          <select id="new-unit" name="unit" [(ngModel)]="draft.unit">
+            @for (unit of units; track unit) {
+              <option [ngValue]="unit">{{ unit === 'KG' ? 'kg' : 'un' }}</option>
+            }
+          </select>
+        </div>
+        <div>
+          <label for="new-price">Preço (R$)</label>
+          <input
+            id="new-price"
+            name="price"
+            type="number"
+            min="0"
+            step="0.01"
+            [ngModel]="draft.priceCents / 100"
+            (ngModelChange)="draft.priceCents = Math.round($event * 100)"
+          />
+        </div>
+      </div>
+    </details>
   </form>
 </section>
 
 <section class="card">
-  <div class="row">
-    <div class="search grow">
-      <label for="search">Buscar</label>
-      <input
-        id="search"
-        type="search"
-        placeholder="Nome do item"
-        [ngModel]="search()"
-        (ngModelChange)="search.set($event)"
-      />
-    </div>
+  <div class="field">
+    <label for="search">Buscar</label>
+    <input
+      id="search"
+      type="search"
+      placeholder="Nome do item"
+      [ngModel]="search()"
+      (ngModelChange)="search.set($event)"
+    />
   </div>
 
-  <div class="chips" role="group" aria-label="Filtrar por categoria">
+  <div class="chips scroll" role="group" aria-label="Filtrar por categoria">
     <button
       class="chip"
       type="button"
@@ -125,29 +140,45 @@
     }
   </div>
 
-  <div class="row" style="margin-top: 0.75rem">
-    <button type="button" class="small" (click)="bulk('MARK_ALL_BOUGHT')" [disabled]="busy()">
-      Marcar tudo como comprado
-    </button>
-    <button type="button" class="small" (click)="bulk('CLEAR_ALL_BOUGHT')" [disabled]="busy()">
-      Desmarcar comprados
-    </button>
-    <button type="button" class="small" (click)="bulk('INCLUDE_ALL')" [disabled]="busy()">
-      Incluir tudo no total
-    </button>
-    <button type="button" class="small" (click)="bulk('EXCLUDE_ALL')" [disabled]="busy()">
-      Excluir tudo do total
-    </button>
-  </div>
+  <details class="more">
+    <summary>Ações em massa</summary>
+    <div class="row">
+      <button type="button" class="small" (click)="bulk('MARK_ALL_BOUGHT')" [disabled]="busy()">
+        Marcar tudo como comprado
+      </button>
+      <button type="button" class="small" (click)="bulk('CLEAR_ALL_BOUGHT')" [disabled]="busy()">
+        Desmarcar comprados
+      </button>
+      <button type="button" class="small" (click)="bulk('INCLUDE_ALL')" [disabled]="busy()">
+        Incluir tudo no total
+      </button>
+      <button type="button" class="small" (click)="bulk('EXCLUDE_ALL')" [disabled]="busy()">
+        Excluir tudo do total
+      </button>
+    </div>
+  </details>
 </section>
 
 <section class="card" aria-label="Itens da lista">
   @if (loading()) {
-    <p class="muted" role="status">Carregando…</p>
+    <p class="sr-only" role="status">Carregando lista…</p>
+    <div class="skeleton"></div>
+    <div class="skeleton"></div>
+    <div class="skeleton"></div>
   } @else if (visible().length === 0) {
-    <p class="muted">
-      Nenhum item. Adicione o primeiro acima ou use um favorito.
-    </p>
+    <div class="empty">
+      <app-icon name="bag" [size]="40" />
+      <p class="flush">
+        @if (items().length === 0) {
+          Lista vazia. Adicione o primeiro item acima.
+        } @else {
+          Nenhum item para este filtro.
+        }
+      </p>
+      @if (items().length === 0) {
+        <p class="small flush">Dica: itens comprados sempre voltam aos favoritos.</p>
+      }
+    </div>
   } @else {
     @for (item of visible(); track item.id) {
       @if (editing()?.id === item.id) {
@@ -187,45 +218,56 @@
               (ngModelChange)="editDraft.priceCents = Math.round($event * 100)"
             />
           </div>
-          <div class="row">
-            <button class="primary" type="submit" [disabled]="busy()">Salvar</button>
-            <button type="button" (click)="cancelEdit()">Cancelar</button>
+          <div class="edit-actions">
+            <label class="check-inline">
+              <input type="checkbox" name="editIncluded" [(ngModel)]="editDraft.includedInTotal" />
+              Incluir no total
+            </label>
+            <div class="row">
+              <button class="primary" type="submit" [disabled]="busy()">Salvar</button>
+              <button type="button" (click)="cancelEdit()">Cancelar</button>
+            </div>
           </div>
         </form>
       } @else {
         <div class="item" [class.done]="item.bought">
-          <input
-            type="checkbox"
-            style="width: 28px; min-height: 28px"
-            [checked]="item.bought"
-            [attr.aria-label]="'Comprado: ' + item.name"
-            (change)="toggleBought(item)"
-          />
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="item.bought"
+              [attr.aria-label]="'Comprado: ' + item.name"
+              (change)="toggleBought(item)"
+            />
+          </label>
           <div class="grow">
             <div class="name">{{ item.name }}</div>
             <div class="meta">
               {{ label[item.category] }} · {{ quantityLabel(item.quantityMilli, item.unit) }} ·
               {{ brl(item.priceCents) }}
+              @if (!item.includedInTotal) {
+                <span class="badge">fora do total</span>
+              }
               @if (item.recurring) {
-                <span class="badge">frequente</span>
+                <span class="badge accent">frequente</span>
               }
             </div>
           </div>
           <div class="item-actions">
             <button
-              class="ghost small"
+              class="ghost icon"
               type="button"
-              [attr.aria-pressed]="item.includedInTotal"
-              [title]="item.includedInTotal ? 'Excluir do total' : 'Incluir no total'"
-              (click)="toggleIncluded(item)"
+              (click)="startEdit(item)"
+              [attr.aria-label]="'Editar item: ' + item.name"
             >
-              {{ item.includedInTotal ? 'No total' : 'Fora' }}
+              <app-icon name="pencil" [size]="18" />
             </button>
-            <button class="ghost icon" type="button" (click)="startEdit(item)" aria-label="Editar item">
-              ✏️
-            </button>
-            <button class="ghost icon" type="button" (click)="remove(item)" aria-label="Remover item">
-              🗑️
+            <button
+              class="ghost icon"
+              type="button"
+              (click)="remove(item)"
+              [attr.aria-label]="'Remover item: ' + item.name"
+            >
+              <app-icon name="trash" [size]="18" />
             </button>
           </div>
         </div>
@@ -235,7 +277,8 @@
 </section>
 
 <div class="row">
-  <button class="primary" type="button" (click)="finish()" [disabled]="busy() || !summary()?.total">
+  <button class="accent" type="button" (click)="finish()" [disabled]="busy() || !summary()?.total">
+    <app-icon name="check" [size]="18" />
     Finalizar compra
   </button>
   <span class="muted small">A lista é limpa e a compra vai para o histórico.</span>

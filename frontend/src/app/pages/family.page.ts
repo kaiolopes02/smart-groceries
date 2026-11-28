@@ -23,8 +23,8 @@ import { SessionService } from '../core/session.service';
       <section class="card stack">
         <div class="row">
           <div class="grow">
-            <h2 style="margin: 0">{{ hh.name }}</h2>
-            <p class="small muted" style="margin: 0">
+            <h2 class="flush">{{ hh.name }}</h2>
+            <p class="small muted flush">
               Você é {{ hh.role === 'OWNER' ? 'proprietário' : 'membro' }}.
             </p>
           </div>
@@ -36,14 +36,14 @@ import { SessionService } from '../core/session.service';
               <label for="family-name">Nome da família</label>
               <input id="family-name" name="name" maxlength="60" [(ngModel)]="name" />
             </div>
-            <button type="submit" [disabled]="busy()" style="align-self: end">Renomear</button>
+            <button type="submit" [disabled]="busy()" class="align-end">Renomear</button>
           </form>
         }
       </section>
 
       <section class="card">
         <h2>Membros</h2>
-        <ul style="list-style: none; padding: 0; margin: 0">
+        <ul class="plain-list">
           @for (member of hh.members; track member.uid) {
             <li class="item">
               <div class="grow">

@@ -25,8 +25,8 @@ import { CATEGORY_LABEL, Purchase } from '../core/models';
         <section class="card">
           <div class="row">
             <div class="grow">
-              <h2 style="margin-bottom: 0.25rem">{{ brl(purchase.totalCents) }}</h2>
-              <p class="small muted" style="margin: 0">
+              <h2 class="flush">{{ brl(purchase.totalCents) }}</h2>
+              <p class="small muted flush">
                 {{ dateLabel(purchase.createdAt) }} · {{ purchase.itemCount }} itens ·
                 {{ purchase.boughtCount }} comprados
               </p>
@@ -40,7 +40,7 @@ import { CATEGORY_LABEL, Purchase } from '../core/models';
           </div>
 
           @if (expanded() === purchase.id) {
-            <ul style="margin: 0.75rem 0 0; padding-left: 1.1rem">
+            <ul class="detail-list">
               @for (item of purchase.items; track item.name) {
                 <li>
                   {{ item.name }} — {{ quantityLabel(item.quantityMilli, item.unit) }} ·
