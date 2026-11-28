@@ -21,6 +21,9 @@ coverage/
 
 # Emuladores do Firebase (dados locais)
 .emulator-data/
+
+# Build do Angular copiado para dentro do backend (gerado pelo build)
+backend/src/main/resources/static/
 .firebase/
 firebase-debug.log
 firestore-debug.log

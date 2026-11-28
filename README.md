@@ -112,18 +112,22 @@ Nunca versione a chave de conta de serviço. Use o gerenciador de segredos do pr
 
 ## Deploy
 
-Ambos os serviços rodam no Render, região `oregon`, plano gratuito.
+Um único serviço web no Render, região `oregon`, plano gratuito.
 
 | Serviço | URL |
 | --- | --- |
-| Frontend (Static Site) | https://smart-groceries-web.onrender.com |
-| API (Docker) | https://smart-groceries-api.onrender.com |
+| App + API | https://smart-groceries-api.onrender.com |
 
-O build do frontend recebe `API_BASE` e a configuração pública do Firebase por variável de
-ambiente e gera `environment.prod.ts` com `frontend/scripts/env.mjs`. A API lê a chave de
+O mesmo Spring Boot serve o Angular compilado em `src/main/resources/static`, então não há
+CORS: frontend e API compartilham a origem. O build do Render compila o frontend
+(`frontend/scripts/env.mjs` gera `environment.prod.ts` com a configuração pública do Firebase),
+copia `dist/frontend/browser` para dentro do backend e empacota o jar. A API lê a chave de
 serviço de `FIREBASE_CREDENTIALS_JSON`.
 
-O `render.yaml` descreve os dois serviços. Segredos não ficam no repositório.
+`API_BASE` é opcional: vazio significa "mesma origem". Rotas novas do Angular precisam ser
+adicionadas em `backend/.../web/SpaController.java` para o deep link funcionar.
+
+O `render.yaml` descreve o serviço. Segredos não ficam no repositório.
 
 Passo único no console que não pode ser feito por API: abra **Firebase Console →
 Authentication → Começar** e habilite o método **Anônimo**. Sem isso, o login anônimo retorna

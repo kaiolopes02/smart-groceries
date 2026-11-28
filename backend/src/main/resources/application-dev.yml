@@ -6,6 +6,9 @@ app:
     require-email-verified: false
   firebase:
     delete-auth-user: false
+  csp:
+    # Emulador de autenticação liberado no connect-src só neste perfil.
+    connect-extra: http://127.0.0.1:9099
 
 logging:
   level:

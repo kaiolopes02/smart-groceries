@@ -38,7 +38,8 @@ absoluta.
 
 | Cabeçalho | Valor |
 | --- | --- |
-| `Content-Security-Policy` | `default-src 'none'; frame-ancestors 'none'; base-uri 'none'` |
+| `Content-Security-Policy` (API) | `default-src 'none'; frame-ancestors 'none'; base-uri 'none'` |
+| `Content-Security-Policy` (documento) | `default-src 'self'`, fonte e imagem locais, `connect-src` só Firebase e a própria origem |
 | `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` |
 | `X-Content-Type-Options` | `nosniff` |
 | `X-Frame-Options` | `DENY` |
@@ -50,6 +51,8 @@ absoluta.
 - Origens explícitas por variável de ambiente. Sem `*`.
 - Cabeçalhos permitidos limitados a `Authorization`, `Content-Type`, `X-Firebase-AppCheck`.
 - `Retry-After` exposto para o cliente reagir ao limite.
+- No deploy atual frontend e API compartilham a origem, então o CORS não é exercitado; a lista
+  continua valendo para desenvolvimento (`localhost:4200`).
 
 ## Abuso
 

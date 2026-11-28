@@ -20,8 +20,8 @@ public class ApiExceptionHandler {
   public ResponseEntity<ProblemDetail> handle(ApiException e, HttpServletResponse response) {
     ProblemDetail problem = ProblemDetail.forStatusAndDetail(e.status(), e.getMessage());
     problem.setTitle(e.code());
-    if (streamStarted(response)) {
-      // SSE já negociou text/event-stream: escrever JSON aqui quebraria o stream.
+    if (!bodyWritable(response)) {
+      // Resposta já comprometida (stream SSE ou arquivo estático): sem corpo JSON.
       return ResponseEntity.status(e.status()).build();
     }
     if (e.retryAfter() != null) {
@@ -53,9 +53,9 @@ public class ApiExceptionHandler {
 
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ProblemDetail> handleUnexpected(Exception e, HttpServletResponse response) {
-    if (streamStarted(response)) {
-      // Cliente SSE desconectou: ruído de rede, não erro de aplicação.
-      org.slf4j.LoggerFactory.getLogger(ApiExceptionHandler.class).debug("stream_closed", e);
+    if (!bodyWritable(response)) {
+      // Cliente desconectou no meio de um arquivo estático ou a resposta já foi enviada.
+      org.slf4j.LoggerFactory.getLogger(ApiExceptionHandler.class).debug("response_closed", e);
       return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
     }
     // Nunca devolve stack trace nem detalhe interno ao cliente.
@@ -67,8 +67,11 @@ public class ApiExceptionHandler {
                 HttpStatus.INTERNAL_SERVER_ERROR, "Erro interno. Tente novamente."));
   }
 
-  private static boolean streamStarted(HttpServletResponse response) {
+  private static boolean bodyWritable(HttpServletResponse response) {
     String contentType = response.getContentType();
-    return contentType != null && contentType.startsWith(MediaType.TEXT_EVENT_STREAM_VALUE);
+    return !response.isCommitted()
+        && (contentType == null
+            || contentType.startsWith(MediaType.APPLICATION_JSON_VALUE)
+            || contentType.startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE));
   }
 }

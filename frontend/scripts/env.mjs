@@ -13,7 +13,6 @@ try {
 }
 
 const required = [
-  'API_BASE',
   'FIREBASE_API_KEY',
   'FIREBASE_AUTH_DOMAIN',
   'FIREBASE_PROJECT_ID',
@@ -21,18 +20,20 @@ const required = [
 ];
 const missing = required.filter((key) => !process.env[key]);
 if (missing.length) {
-  // Falhar cedo: um dist com __API_BASE__ quebra o app inteiro em silêncio.
+  // Falhar cedo: um dist com __FIREBASE_API_KEY__ quebra o app inteiro em silêncio.
   console.error(`Erro: variáveis de ambiente ausentes: ${missing.join(', ')}`);
   console.error('Defina as variáveis do build de produção (veja .env.example).');
   process.exit(1);
 }
 
 const value = (key) => process.env[key] ?? `__${key}__`;
+// API_BASE vazio = mesma origem do documento (backend servindo o Angular).
+const apiBase = process.env.API_BASE ?? '';
 
 const content = `// Gerado por scripts/env.mjs. Não edite à mão.
 export const environment = {
   production: true,
-  apiBase: '${value('API_BASE')}',
+  apiBase: '${apiBase}',
   useEmulators: false,
   firebase: {
     apiKey: '${value('FIREBASE_API_KEY')}',

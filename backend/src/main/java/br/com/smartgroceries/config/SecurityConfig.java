@@ -22,7 +22,10 @@ public class SecurityConfig {
 
   @Bean
   public SecurityFilterChain filterChain(
-      HttpSecurity http, AuthFilter authFilter, RateLimitFilter rateLimitFilter)
+      HttpSecurity http,
+      AuthFilter authFilter,
+      RateLimitFilter rateLimitFilter,
+      @Value("${app.csp.connect-extra:}") String cspConnectExtra)
       throws Exception {
     http.csrf(csrf -> csrf.disable())
         .cors(Customizer.withDefaults())
@@ -37,8 +40,11 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers("/error")
                     .permitAll()
+                    // Tudo que não é API é o app estático (mesma origem do backend).
+                    .requestMatchers("/api/**")
+                    .authenticated()
                     .anyRequest()
-                    .authenticated())
+                    .permitAll())
         .exceptionHandling(
             e ->
                 e.authenticationEntryPoint(
@@ -60,10 +66,7 @@ public class SecurityConfig {
                             p.policy(
                                 "accelerometer=(), camera=(), geolocation=(), gyroscope=(), "
                                     + "magnetometer=(), microphone=(), payment=(), usb=()"))
-                    .contentSecurityPolicy(
-                        csp ->
-                            csp.policyDirectives(
-                                "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"))
+                    .addHeaderWriter(new ContentSecurityPolicy(cspConnectExtra))
                     .httpStrictTransportSecurity(
                         h -> h.includeSubDomains(true).maxAgeInSeconds(31_536_000)))
         .addFilterBefore(authFilter, UsernamePasswordAuthenticationFilter.class)
