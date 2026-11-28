@@ -1,0 +1,50 @@
+@if (signedIn()) {
+  <header>
+    <nav class="app-nav" aria-label="Navegação principal">
+      <a class="brand" routerLink="/lista" (click)="closeMenu()">
+        <span aria-hidden="true">🛒</span> Smart Groceries
+      </a>
+      <button
+        class="ghost menu-toggle"
+        type="button"
+        [attr.aria-expanded]="menuOpen()"
+        aria-controls="nav-links"
+        (click)="toggleMenu()"
+      >
+        Menu
+      </button>
+      <div id="nav-links" class="links" [class.open]="menuOpen()">
+        @if (hasHousehold()) {
+          @for (item of nav; track item.path) {
+            <a
+              [routerLink]="item.path"
+              routerLinkActive="active"
+              (click)="closeMenu()"
+              >{{ item.label }}</a
+            >
+          }
+        }
+      </div>
+      <span class="spacer"></span>
+      <span
+        class="badge status"
+        [class.live]="realtimeStatus() === 'live'"
+        [attr.aria-label]="'Conexão: ' + statusLabel()"
+        >{{ statusLabel() }}</span
+      >
+    </nav>
+  </header>
+}
+
+<main id="conteudo" class="container">
+  @if (authError()) {
+    <p class="alert" role="alert">{{ authError() }}</p>
+  }
+  <router-outlet />
+</main>
+
+<footer class="container footer">
+  <a routerLink="/privacidade">Privacidade</a>
+  <a routerLink="/termos">Termos de uso</a>
+  <span class="muted small">Smart Groceries · dados no Brasil (southamerica-east1)</span>
+</footer>

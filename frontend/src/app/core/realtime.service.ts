@@ -1,0 +1,117 @@
+import { Injectable, inject, signal } from '@angular/core';
+import { environment } from '../../environments/environment';
+import { AuthService } from './auth.service';
+
+export type RealtimeStatus = 'connecting' | 'live' | 'reconnecting' | 'offline';
+
+/**
+ * SSE via fetch: o token vai no header Authorization, nunca na URL.
+ * Em plano gratuito o SSE é melhor esforço; há reconexão com backoff e
+ * sondagem periódica como fallback (ADR-011).
+ */
+@Injectable({ providedIn: 'root' })
+export class RealtimeService {
+  private readonly auth = inject(AuthService);
+  readonly status = signal<RealtimeStatus>('connecting');
+  readonly tick = signal(0);
+
+  private controller: AbortController | null = null;
+  private retry = 0;
+  private stopped = false;
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+
+  start(): void {
+    if (!this.stopped && this.controller) {
+      return;
+    }
+    this.stopped = false;
+    this.connect();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.controller?.abort();
+    this.controller = null;
+    this.clearPolling();
+    this.status.set('offline');
+  }
+
+  private clearPolling(): void {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+  }
+
+  private async connect(): Promise<void> {
+    if (this.stopped) {
+      return;
+    }
+    this.status.set(this.retry === 0 ? 'connecting' : 'reconnecting');
+    const token = await this.auth.token();
+    if (!token) {
+      this.status.set('offline');
+      return;
+    }
+    this.controller = new AbortController();
+    try {
+      const response = await fetch(`${environment.apiBase}/api/events`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
+        signal: this.controller.signal,
+      });
+      if (!response.ok || !response.body) {
+        throw new Error(`sse_${response.status}`);
+      }
+      this.status.set('live');
+      this.retry = 0;
+      this.clearPolling();
+      await this.read(response.body);
+      // Fluxo encerrado pelo servidor: trata como queda.
+      throw new Error('sse_closed');
+    } catch (error) {
+      if (this.stopped || (error as Error)?.name === 'AbortError') {
+        return;
+      }
+      this.status.set('reconnecting');
+      this.scheduleReconnect();
+    }
+  }
+
+  private async read(body: ReadableStream<Uint8Array>): Promise<void> {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        return;
+      }
+      buffer += decoder.decode(value, { stream: true });
+      let index = buffer.indexOf('\n\n');
+      while (index >= 0) {
+        const chunk = buffer.slice(0, index);
+        buffer = buffer.slice(index + 2);
+        if (chunk.startsWith('event: change') || chunk.includes('event: change')) {
+          this.tick.update((n) => n + 1);
+        }
+        index = buffer.indexOf('\n\n');
+      }
+    }
+  }
+
+  private scheduleReconnect(): void {
+    this.retry += 1;
+    // Backoff exponencial limitado: 2s, 4s, 8s, 16s, 30s.
+    const delay = Math.min(30_000, 2_000 * 2 ** Math.min(this.retry - 1, 4));
+    setTimeout(() => this.connect(), delay);
+    this.startPollingFallback();
+  }
+
+  private startPollingFallback(): void {
+    if (this.pollTimer) {
+      return;
+    }
+    // Sondagem de segurança: se o SSE não voltar, os dados ainda atualizam.
+    this.pollTimer = setInterval(() => this.tick.update((n) => n + 1), 15_000);
+  }
+}

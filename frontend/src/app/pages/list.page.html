@@ -1,0 +1,242 @@
+<header class="row">
+  <h1>{{ householdName() }}</h1>
+  <span class="spacer"></span>
+  <button class="ghost" type="button" (click)="load(true)" [disabled]="loading()">
+    Atualizar
+  </button>
+</header>
+
+@if (error()) {
+  <p class="alert" role="alert">{{ error() }}</p>
+}
+@if (notice()) {
+  <p class="alert info" role="status">{{ notice() }}</p>
+}
+
+<section class="card" aria-label="Resumo da lista">
+  <div class="totals">
+    <div>
+      <div class="muted small">Total da lista</div>
+      <div class="total-value">{{ brl(summary()?.includedCents ?? 0) }}</div>
+    </div>
+    <div>
+      <div class="muted small">Itens</div>
+      <div class="total-value">{{ summary()?.total ?? 0 }}</div>
+    </div>
+    <div>
+      <div class="muted small">Comprados</div>
+      <div class="total-value">{{ summary()?.bought ?? 0 }}</div>
+    </div>
+    @for (entry of quantityEntries(); track entry.unit) {
+      <div>
+        <div class="muted small">Quantidade</div>
+        <div>{{ entry.label }}</div>
+      </div>
+    }
+  </div>
+  <div class="progress" role="progressbar" [attr.aria-valuenow]="progress()" aria-valuemin="0" aria-valuemax="100">
+    <div [style.width.%]="progress()"></div>
+  </div>
+  <p class="small muted">{{ progress() }}% dos itens comprados.</p>
+</section>
+
+<section class="card">
+  <h2>Adicionar item</h2>
+  <form class="add-form" (ngSubmit)="add()" novalidate>
+    <div>
+      <label for="new-name">Nome</label>
+      <input id="new-name" name="name" required maxlength="120" [(ngModel)]="draft.name" />
+    </div>
+    <div>
+      <label for="new-category">Categoria</label>
+      <select id="new-category" name="category" [(ngModel)]="draft.category">
+        @for (category of categories; track category) {
+          <option [ngValue]="category">{{ label[category] }}</option>
+        }
+      </select>
+    </div>
+    <div>
+      <label for="new-quantity">Qtd.</label>
+      <input
+        id="new-quantity"
+        name="quantity"
+        type="number"
+        min="0.001"
+        step="0.001"
+        [(ngModel)]="draft.quantity"
+      />
+    </div>
+    <div>
+      <label for="new-unit">Unid.</label>
+      <select id="new-unit" name="unit" [(ngModel)]="draft.unit">
+        @for (unit of units; track unit) {
+          <option [ngValue]="unit">{{ unit === 'KG' ? 'kg' : 'un' }}</option>
+        }
+      </select>
+    </div>
+    <div>
+      <label for="new-price">Preço (R$)</label>
+      <input
+        id="new-price"
+        name="price"
+        type="number"
+        min="0"
+        step="0.01"
+        [ngModel]="draft.priceCents / 100"
+        (ngModelChange)="draft.priceCents = Math.round($event * 100)"
+      />
+    </div>
+    <button class="primary" type="submit" [disabled]="busy()">Adicionar</button>
+  </form>
+</section>
+
+<section class="card">
+  <div class="row">
+    <div class="search grow">
+      <label for="search">Buscar</label>
+      <input
+        id="search"
+        type="search"
+        placeholder="Nome do item"
+        [ngModel]="search()"
+        (ngModelChange)="search.set($event)"
+      />
+    </div>
+  </div>
+
+  <div class="chips" role="group" aria-label="Filtrar por categoria">
+    <button
+      class="chip"
+      type="button"
+      [attr.aria-pressed]="categoryFilter() === 'TODAS'"
+      (click)="categoryFilter.set('TODAS')"
+    >
+      Todas
+    </button>
+    @for (category of categories; track category) {
+      <button
+        class="chip"
+        type="button"
+        [attr.aria-pressed]="categoryFilter() === category"
+        (click)="categoryFilter.set(category)"
+      >
+        {{ label[category] }}
+      </button>
+    }
+  </div>
+
+  <div class="row" style="margin-top: 0.75rem">
+    <button type="button" class="small" (click)="bulk('MARK_ALL_BOUGHT')" [disabled]="busy()">
+      Marcar tudo como comprado
+    </button>
+    <button type="button" class="small" (click)="bulk('CLEAR_ALL_BOUGHT')" [disabled]="busy()">
+      Desmarcar comprados
+    </button>
+    <button type="button" class="small" (click)="bulk('INCLUDE_ALL')" [disabled]="busy()">
+      Incluir tudo no total
+    </button>
+    <button type="button" class="small" (click)="bulk('EXCLUDE_ALL')" [disabled]="busy()">
+      Excluir tudo do total
+    </button>
+  </div>
+</section>
+
+<section class="card" aria-label="Itens da lista">
+  @if (loading()) {
+    <p class="muted" role="status">Carregando…</p>
+  } @else if (visible().length === 0) {
+    <p class="muted">
+      Nenhum item. Adicione o primeiro acima ou use um favorito.
+    </p>
+  } @else {
+    @for (item of visible(); track item.id) {
+      @if (editing()?.id === item.id) {
+        <form class="edit-row" (ngSubmit)="saveEdit()" novalidate>
+          <div>
+            <label for="edit-name">Nome</label>
+            <input id="edit-name" name="editName" required [(ngModel)]="editDraft.name" />
+          </div>
+          <div>
+            <label for="edit-quantity">Qtd.</label>
+            <input
+              id="edit-quantity"
+              name="editQuantity"
+              type="number"
+              min="0.001"
+              step="0.001"
+              [(ngModel)]="editDraft.quantity"
+            />
+          </div>
+          <div>
+            <label for="edit-unit">Unid.</label>
+            <select id="edit-unit" name="editUnit" [(ngModel)]="editDraft.unit">
+              @for (unit of units; track unit) {
+                <option [ngValue]="unit">{{ unit === 'KG' ? 'kg' : 'un' }}</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label for="edit-price">Preço (R$)</label>
+            <input
+              id="edit-price"
+              name="editPrice"
+              type="number"
+              min="0"
+              step="0.01"
+              [ngModel]="editDraft.priceCents / 100"
+              (ngModelChange)="editDraft.priceCents = Math.round($event * 100)"
+            />
+          </div>
+          <div class="row">
+            <button class="primary" type="submit" [disabled]="busy()">Salvar</button>
+            <button type="button" (click)="cancelEdit()">Cancelar</button>
+          </div>
+        </form>
+      } @else {
+        <div class="item" [class.done]="item.bought">
+          <input
+            type="checkbox"
+            style="width: 28px; min-height: 28px"
+            [checked]="item.bought"
+            [attr.aria-label]="'Comprado: ' + item.name"
+            (change)="toggleBought(item)"
+          />
+          <div class="grow">
+            <div class="name">{{ item.name }}</div>
+            <div class="meta">
+              {{ label[item.category] }} · {{ quantityLabel(item.quantityMilli, item.unit) }} ·
+              {{ brl(item.priceCents) }}
+              @if (item.recurring) {
+                <span class="badge">frequente</span>
+              }
+            </div>
+          </div>
+          <div class="item-actions">
+            <button
+              class="ghost small"
+              type="button"
+              [attr.aria-pressed]="item.includedInTotal"
+              [title]="item.includedInTotal ? 'Excluir do total' : 'Incluir no total'"
+              (click)="toggleIncluded(item)"
+            >
+              {{ item.includedInTotal ? 'No total' : 'Fora' }}
+            </button>
+            <button class="ghost icon" type="button" (click)="startEdit(item)" aria-label="Editar item">
+              ✏️
+            </button>
+            <button class="ghost icon" type="button" (click)="remove(item)" aria-label="Remover item">
+              🗑️
+            </button>
+          </div>
+        </div>
+      }
+    }
+  }
+</section>
+
+<div class="row">
+  <button class="primary" type="button" (click)="finish()" [disabled]="busy() || !summary()?.total">
+    Finalizar compra
+  </button>
+  <span class="muted small">A lista é limpa e a compra vai para o histórico.</span>
+</div>

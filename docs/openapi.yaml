@@ -1,0 +1,710 @@
+openapi: 3.1.0
+info:
+  title: Smart Groceries API
+  version: 0.1.0
+  description: |
+    API de lista de compras e despensa familiar. Autenticação por Bearer ID token do
+    Firebase. Todos os erros usam Problem Details (RFC 9457).
+servers:
+  - url: http://localhost:8080
+    description: Desenvolvimento local
+security:
+  - bearerAuth: []
+tags:
+  - name: conta
+  - name: familia
+  - name: itens
+  - name: favoritos
+  - name: compras
+  - name: privacidade
+  - name: tempo-real
+
+paths:
+  /api/health:
+    get:
+      summary: Verificação de saúde
+      security: []
+      responses:
+        '200':
+          description: Serviço no ar
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  service: { type: string }
+
+  /api/me:
+    get:
+      tags: [conta]
+      summary: Perfil do usuário autenticado
+      responses:
+        '200':
+          description: Perfil
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [conta]
+      summary: Atualiza apelido e tema
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                displayName: { type: string, maxLength: 80 }
+                theme:
+                  type: string
+                  enum: [AZUL, VERDE, VIOLETA, VERMELHO, LARANJA, AMARELO, ANIL, ROSA, ESCURO]
+      responses:
+        '200':
+          description: Perfil atualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/households:
+    post:
+      tags: [familia]
+      summary: Cria a família do usuário
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+      responses:
+        '200':
+          description: Família criada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Household' }
+        '409':
+          description: Usuário já tem família
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /api/households/current:
+    get:
+      tags: [familia]
+      summary: Família atual com membros
+      responses:
+        '200':
+          description: Família
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Household' }
+        '409':
+          description: Sem família
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+    patch:
+      tags: [familia]
+      summary: Renomeia a família (proprietário)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+      responses:
+        '200': { description: Renomeada }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/households/current/invites:
+    post:
+      tags: [familia]
+      summary: Gera convite (proprietário)
+      responses:
+        '200':
+          description: Convite criado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  expiresAt: { type: string, format: date-time }
+                  maxUses: { type: integer }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/invites/{token}:
+    get:
+      tags: [familia]
+      summary: Informações do convite para a tela de entrada
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Convite válido
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  householdName: { type: string }
+                  expiresAt: { type: string, format: date-time }
+                  usesLeft: { type: integer }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/invites/{token}/accept:
+    post:
+      tags: [familia]
+      summary: Aceita um convite
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Entrou na família
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Household' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Já participa de uma família
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /api/households/current/members/{uid}:
+    delete:
+      tags: [familia]
+      summary: Remove membro (proprietário)
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Removido }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/households/current/transfer:
+    post:
+      tags: [familia]
+      summary: Transfere a propriedade (proprietário)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uid]
+              properties:
+                uid: { type: string }
+      responses:
+        '200': { description: Transferida }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/households/current/leave:
+    post:
+      tags: [familia]
+      summary: Sai da família
+      responses:
+        '200': { description: Saiu }
+        '409':
+          description: Transfira a propriedade antes de sair
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /api/items:
+    get:
+      tags: [itens]
+      summary: Lista itens e resumo de totais
+      responses:
+        '200':
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Item' }
+                  summary: { $ref: '#/components/schemas/Summary' }
+    post:
+      tags: [itens]
+      summary: Adiciona item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemInput' }
+      responses:
+        '200':
+          description: Item criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Nome duplicado ou lista cheia
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /api/items/{id}:
+    patch:
+      tags: [itens]
+      summary: Atualiza item com concorrência otimista
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemInput' }
+      responses:
+        '200':
+          description: Atualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflito de versão ou nome duplicado
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+    delete:
+      tags: [itens]
+      summary: Remove item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Removido }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/items/bulk:
+    post:
+      tags: [itens]
+      summary: Ação em lote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [MARK_ALL_BOUGHT, CLEAR_ALL_BOUGHT, INCLUDE_ALL, EXCLUDE_ALL]
+      responses:
+        '200':
+          description: Lista atualizada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Item' }
+                  summary: { $ref: '#/components/schemas/Summary' }
+
+  /api/favorites:
+    get:
+      tags: [favoritos]
+      summary: Lista favoritos
+      responses:
+        '200':
+          description: Favoritos
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Favorite' }
+    post:
+      tags: [favoritos]
+      summary: Cria favorito
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FavoriteInput' }
+      responses:
+        '200':
+          description: Criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Favorite' }
+        '409':
+          description: Favorito duplicado ou limite atingido
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /api/favorites/{id}:
+    patch:
+      tags: [favoritos]
+      summary: Atualiza favorito e itens ligados
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FavoriteInput' }
+      responses:
+        '200':
+          description: Atualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Favorite' }
+    delete:
+      tags: [favoritos]
+      summary: Remove favorito
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Removido }
+
+  /api/favorites/{id}/add-to-list:
+    post:
+      tags: [favoritos]
+      summary: Adiciona o favorito à lista
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Item criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/purchases:
+    get:
+      tags: [compras]
+      summary: Histórico das últimas 50 compras
+      responses:
+        '200':
+          description: Histórico
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Purchase' }
+
+  /api/purchases/finish:
+    post:
+      tags: [compras]
+      summary: Finaliza a compra e limpa a lista
+      responses:
+        '200':
+          description: Compra registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Purchase' }
+        '409':
+          description: Lista vazia
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /api/purchases/{id}:
+    delete:
+      tags: [compras]
+      summary: Exclui uma compra do histórico
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Excluída }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/privacy/export:
+    get:
+      tags: [privacidade]
+      summary: Exporta os dados do titular
+      responses:
+        '200':
+          description: JSON com perfil, família, lista, favoritos, histórico e consentimentos
+          content:
+            application/json:
+              schema: { type: object }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/privacy/consents:
+    get:
+      tags: [privacidade]
+      summary: Lista consentimentos
+      responses:
+        '200':
+          description: Consentimentos
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Consent' }
+    post:
+      tags: [privacidade]
+      summary: Registra consentimento
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, version, accepted]
+              properties:
+                type:
+                  type: string
+                  enum: [TERMS_OF_USE, PRIVACY_POLICY, OPTIONAL_COMMUNICATIONS]
+                version: { type: string, maxLength: 20 }
+                accepted: { type: boolean }
+      responses:
+        '200':
+          description: Registrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Consent' }
+
+  /api/privacy/consents/{id}/revoke:
+    post:
+      tags: [privacidade]
+      summary: Revoga consentimento
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Revogado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Consent' }
+
+  /api/privacy/account:
+    delete:
+      tags: [privacidade]
+      summary: Exclui a conta e os dados do titular
+      responses:
+        '200': { description: Excluída }
+
+  /api/events:
+    get:
+      tags: [tempo-real]
+      summary: Fluxo SSE de mudanças da família
+      description: |
+        O token vai no cabeçalho Authorization. Não use EventSource; use fetch com streaming.
+        Eventos `ready` e `change`; comentário `ping` a cada 20 segundos.
+      responses:
+        '200':
+          description: Fluxo de eventos
+          content:
+            text/event-stream:
+              schema: { type: string }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Firebase ID token
+
+  responses:
+    Unauthorized:
+      description: Token ausente ou inválido
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: Sem permissão, papel insuficiente ou e-mail não verificado
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: Recurso não encontrado
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    BadRequest:
+      description: Dados inválidos
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooManyRequests:
+      description: Limite de requisições
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Problem:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string, description: Código estável do erro }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        errors:
+          type: object
+          additionalProperties: { type: string }
+
+    Profile:
+      type: object
+      properties:
+        uid: { type: string }
+        displayName: { type: [string, 'null'] }
+        theme: { type: string }
+        householdId: { type: [string, 'null'] }
+        household:
+          type: [object, 'null']
+          properties:
+            id: { type: string }
+            name: { type: string }
+            role: { type: string, enum: [OWNER, MEMBER] }
+
+    Household:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        ownerUid: { type: string }
+        role: { type: string, enum: [OWNER, MEMBER] }
+        members:
+          type: array
+          items:
+            type: object
+            properties:
+              uid: { type: string }
+              role: { type: string, enum: [OWNER, MEMBER] }
+              joinedAt: { type: string, format: date-time }
+
+    ItemInput:
+      type: object
+      required: [name, category, quantity, unit]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        category: { type: string, enum: [ALIMENTOS, LIMPEZA, HIGIENE, OUTROS] }
+        quantity: { type: number, exclusiveMinimum: 0, multipleOf: 0.001 }
+        unit: { type: string, enum: [UN, KG] }
+        priceCents: { type: integer, minimum: 0, maximum: 100000000 }
+        bought: { type: boolean }
+        includedInTotal: { type: boolean }
+        recurring: { type: boolean }
+        version: { type: integer, minimum: 0, description: Obrigatório em PATCH }
+        clientRequestId: { type: string, maxLength: 64 }
+
+    Item:
+      allOf:
+        - $ref: '#/components/schemas/ItemInput'
+        - type: object
+          properties:
+            id: { type: string }
+            quantityMilli: { type: integer }
+            favoriteId: { type: [string, 'null'] }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+            updatedBy: { type: string }
+
+    Summary:
+      type: object
+      properties:
+        includedCents: { type: integer }
+        total: { type: integer }
+        bought: { type: integer }
+        quantityMilliByUnit:
+          type: object
+          additionalProperties: { type: integer }
+
+    FavoriteInput:
+      type: object
+      required: [name, category, quantity, unit]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        category: { type: string, enum: [ALIMENTOS, LIMPEZA, HIGIENE, OUTROS] }
+        quantity: { type: number, exclusiveMinimum: 0, multipleOf: 0.001 }
+        unit: { type: string, enum: [UN, KG] }
+        priceCents: { type: integer, minimum: 0 }
+
+    Favorite:
+      allOf:
+        - $ref: '#/components/schemas/FavoriteInput'
+        - type: object
+          properties:
+            id: { type: string }
+            quantityMilli: { type: integer }
+            createdAt: { type: string, format: date-time }
+
+    Purchase:
+      type: object
+      properties:
+        id: { type: string }
+        createdAt: { type: string, format: date-time }
+        totalCents: { type: integer }
+        itemCount: { type: integer }
+        boughtCount: { type: integer }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              category: { type: string }
+              quantityMilli: { type: integer }
+              unit: { type: string }
+              priceCents: { type: integer }
+              subtotalCents: { type: integer }
+              bought: { type: boolean }
+              includedInTotal: { type: boolean }
+
+    Consent:
+      type: object
+      properties:
+        id: { type: string }
+        type: { type: string }
+        version: { type: string }
+        accepted: { type: boolean }
+        at: { type: string, format: date-time }
+        revokedAt: { type: [string, 'null'], format: date-time }

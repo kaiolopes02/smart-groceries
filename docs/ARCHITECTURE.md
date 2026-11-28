@@ -1,0 +1,111 @@
+# Arquitetura
+
+## Visão geral
+
+```
+┌─────────────────────┐         Bearer ID token         ┌──────────────────────┐
+│  Angular PWA        │ ──────────────────────────────► │  Spring Boot 3.5     │
+│  standalone, signals│ ◄────────── JSON / SSE ──────── │  Java 21             │
+└─────────┬───────────┘                                 └───────────┬──────────┘
+          │                                                         │ Admin SDK
+          │ login / refresh                                         ▼
+          ▼                                              ┌──────────────────────┐
+┌─────────────────────┐                                  │  Firestore           │
+│  Firebase Auth      │                                  │  southamerica-east1  │
+└─────────────────────┘                                  └──────────────────────┘
+```
+
+## Componentes
+
+### Backend (`backend/`)
+
+Organizado por domínio, sem camadas cerimoniais:
+
+| Pacote | Responsabilidade |
+| --- | --- |
+| `security` | Verificação do token, filtro Bearer, usuário atual |
+| `config` | Firebase, Spring Security, CORS |
+| `web` | Controllers, Problem Details, rate limit |
+| `household` | Família, membros, convites, papéis |
+| `item` | Lista de compras, concorrência otimista, bulk |
+| `favorite` | Favoritos e sincronização com itens |
+| `purchase` | Fechamento da compra e histórico |
+| `privacy` | Consentimentos, exportação, exclusão |
+| `audit` | Trilha pseudonimizada |
+| `realtime` | SSE e heartbeat |
+| `domain` | Modelos e acesso único ao Firestore |
+
+### Frontend (`frontend/`)
+
+- Angular standalone, `OnPush`, signals.
+- Rotas com carregamento tardio por página.
+- Guardas: autenticação, presença de família, onboarding.
+- Serviços: `AuthService`, `ApiService`, `SessionService`, `RealtimeService`,
+  `OfflineService`, `ThemeService`.
+- Tema por `data-theme` no `<html>`, com 9 variantes em CSS puro.
+
+### Dados
+
+```
+users/{uid}                         perfil mínimo + householdId
+households/{hid}                     nome, ownerUid, createdAt
+households/{hid}/members/{uid}       papel, joinedAt
+households/{hid}/items/{itemId}      item da lista
+households/{hid}/names/{nameKey}     índice de unicidade de nome
+households/{hid}/favorites/{id}      favorito
+households/{hid}/purchases/{id}      compra finalizada (TTL 12 meses)
+invites/{sha256(token)}              convite; guarda só o hash (TTL 24h)
+consents/{uid}/records/{id}          consentimento
+auditLogs/{id}                       auditoria pseudonimizada (TTL 12 meses)
+```
+
+## Fluxos principais
+
+### Autenticação
+
+1. O cliente entra com `signInAnonymously` e obtém um ID token.
+2. Cada requisição envia `Authorization: Bearer <token>`.
+3. `AuthFilter` valida com `FirebaseTokenVerifier`, que verifica a revogação.
+4. O usuário fica no `SecurityContext`. Nenhuma sessão no servidor.
+5. No primeiro `GET /api/me`, o backend cria a família "Minha família" e o vínculo `OWNER`.
+
+### Autorização
+
+- Requisições sem token: 401.
+- Escrita com e-mail não verificado: 403 `email_not_verified`.
+- Vínculo com família lido de `users/{uid}.householdId`; nunca do cliente.
+- Ações de proprietário exigem `role == OWNER` no documento de membro.
+- Item de outra família: 404, para não revelar existência.
+
+### Lista e totais
+
+- Quantidade em milésimos (`quantityMilli`): `1,5 kg` vira `1500`.
+- Preço em centavos (`priceCents`).
+- Subtotal = `(priceCents * quantityMilli + 500) / 1000` com divisão inteira.
+- `comprado` e `incluidoNoTotal` são campos independentes.
+- Toda alteração usa `version` para concorrência otimista.
+
+### Tempo real
+
+- `GET /api/events` mantém uma conexão SSE por família.
+- Heartbeat de 20 s para atravessar proxies com idle timeout.
+- O cliente usa `fetch` com streaming, então o token vai no header, nunca na URL.
+- Reconexão com backoff exponencial e sondagem de 15 s como fallback.
+
+### Exclusão de conta
+
+1. Se o usuário é proprietário com outros membros, a propriedade é transferida.
+2. Se for o único membro, a árvore da família é apagada.
+3. Consentimentos e perfil são apagados.
+4. O usuário do Firebase Auth é removido quando `delete-auth-user` está ativo.
+
+## Decisões
+
+As decisões estão em `docs/adr/`. As mais relevantes:
+
+- ADR-001: Firestore via Admin SDK, cliente sem acesso.
+- ADR-005: dinheiro em centavos.
+- ADR-007: SSE com fallback.
+- ADR-010: verificador de token de teste.
+- ADR-011: tempo real melhor esforço no plano gratuito.
+- ADR-012: uma família por usuário.

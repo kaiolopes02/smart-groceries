@@ -1,0 +1,48 @@
+# Blueprint do Render. Segredos usam sync: false e são preenchidos no painel ou pela API.
+services:
+  - type: web
+    name: smart-groceries-api
+    runtime: java
+    plan: free
+    region: oregon
+    rootDir: backend
+    buildCommand: ./mvnw -B -DskipTests package
+    startCommand: java -Xmx320m -jar target/backend-0.1.0.jar
+    healthCheckPath: /api/health
+    envVars:
+      - key: JAVA_VERSION
+        value: '21'
+      - key: FIREBASE_PROJECT_ID
+        value: smart-groceries-9883e
+      - key: APP_REQUIRE_EMAIL_VERIFIED
+        value: 'true'
+      - key: APP_CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: APP_AUDIT_SALT
+        sync: false
+      - key: FIREBASE_CREDENTIALS_JSON
+        sync: false
+
+  - type: web
+    name: smart-groceries-web
+    runtime: static
+    plan: free
+    region: oregon
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist/frontend/browser
+    envVars:
+      - key: API_BASE
+        sync: false
+      - key: FIREBASE_API_KEY
+        value: AIzaSyCCxc6YWQCpnMGPhE8AC07v6KnOTsmeEAE
+      - key: FIREBASE_AUTH_DOMAIN
+        value: smart-groceries-9883e.firebaseapp.com
+      - key: FIREBASE_PROJECT_ID
+        value: smart-groceries-9883e
+      - key: FIREBASE_APP_ID
+        value: '1:1066728989879:web:55ee238f8892ca94ec1932'
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

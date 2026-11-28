@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: smart-groceries
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+  max-http-request-header-size: 16KB
+  error:
+    include-message: never
+    include-stacktrace: never
+
+app:
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:4200}
+  firebase:
+    project-id: ${FIREBASE_PROJECT_ID:demo-smart-groceries}
+    credentials-file: ${FIREBASE_CREDENTIALS_FILE:}
+    credentials-json: ${FIREBASE_CREDENTIALS_JSON:}
+    delete-auth-user: ${FIREBASE_DELETE_AUTH_USER:true}
+  auth:
+    mode: ${APP_AUTH_MODE:firebase}
+    require-email-verified: ${APP_REQUIRE_EMAIL_VERIFIED:true}
+  audit:
+    salt: ${APP_AUDIT_SALT:dev-only-salt-change-in-production}
+  limits:
+    max-items: ${APP_MAX_ITEMS:200}
+    max-favorites: ${APP_MAX_FAVORITES:50}
+    retention-months: ${APP_RETENTION_MONTHS:12}
+    requests-per-minute: ${APP_RPM:600}
+    export-per-minute: ${APP_EXPORT_RPM:5}
+    invite-per-minute: ${APP_INVITE_RPM:10}
+  invite:
+    ttl-hours: ${APP_INVITE_TTL_HOURS:24}
+    max-uses: ${APP_INVITE_MAX_USES:5}
+
+logging:
+  pattern:
+    console: '{"ts":"%d{yyyy-MM-dd''T''HH:mm:ss.SSSXXX}","level":"%p","logger":"%logger{36}","msg":"%replace(%m){''\n'','' ''}"}%n'

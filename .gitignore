@@ -1,0 +1,40 @@
+# Segredos: nunca versionar
+secrets/
+*.json.key
+*.pem
+.env
+.env.*
+!.env.example
+service-account*.json
+*firebase-adminsdk*.json
+
+# Java / Maven
+backend/target/
+*.class
+*.log
+
+# Node / Angular
+node_modules/
+frontend/dist/
+frontend/.angular/
+coverage/
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+*.tsbuildinfo
+
+# Testes
+test-results/
+playwright-report/
+blob-report/
+
+# Editores / SO
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Ferramentas locais
+.codegraph/

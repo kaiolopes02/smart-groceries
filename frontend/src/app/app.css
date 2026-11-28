@@ -1,0 +1,53 @@
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+  padding-right: 0.5rem;
+}
+
+.links {
+  display: flex;
+  gap: 0.15rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.menu-toggle {
+  display: none;
+}
+
+.status.live {
+  color: var(--ok);
+  border: 1px solid var(--ok);
+  background: transparent;
+}
+
+.footer {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-block: 1.5rem 2rem;
+  border-top: 1px solid var(--border);
+  margin-top: 2rem;
+}
+
+@media (max-width: 760px) {
+  .menu-toggle {
+    display: inline-flex;
+  }
+  .links {
+    display: none;
+    width: 100%;
+    order: 3;
+  }
+  .links.open {
+    display: flex;
+  }
+  .spacer {
+    display: none;
+  }
+}

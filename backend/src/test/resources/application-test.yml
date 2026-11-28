@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: smart-groceries
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+
+app:
+  auth:
+    mode: test
+  firebase:
+    delete-auth-user: false
+    project-id: demo-smart-groceries
+  audit:
+    salt: test-salt
+
+logging:
+  level:
+    br.com.smartgroceries: DEBUG

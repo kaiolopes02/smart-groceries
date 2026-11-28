@@ -1,0 +1,12 @@
+# Perfil de desenvolvimento local com emuladores.
+# Nunca use este perfil em produção.
+app:
+  auth:
+    # O emulador não entrega e-mail de confirmação. Em produção a verificação é obrigatória.
+    require-email-verified: false
+  firebase:
+    delete-auth-user: false
+
+logging:
+  level:
+    br.com.smartgroceries: DEBUG

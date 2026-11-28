@@ -1,0 +1,117 @@
+package br.com.smartgroceries.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+
+class PrivacyIT extends ApiIT {
+
+  @Test
+  void exportContainsProfileHouseholdAndConsents() throws Exception {
+    String uid = newUid();
+    createHousehold(uid, "Casa");
+    createItem(uid, "Arroz", 1000);
+
+    mvc.perform(
+            post("/api/privacy/consents")
+                .header("Authorization", bearer(uid))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"type\":\"PRIVACY_POLICY\",\"version\":\"1.0\",\"accepted\":true}"))
+        .andExpect(status().isOk());
+
+    JsonNode export =
+        body(
+            mvc.perform(get("/api/privacy/export").header("Authorization", bearer(uid)))
+                .andExpect(status().isOk())
+                .andReturn());
+    assertThat(export.get("profile").get("uid").asText()).isEqualTo(uid);
+    assertThat(export.get("household").get("name").asText()).isEqualTo("Casa");
+    assertThat(export.get("items")).hasSize(1);
+    assertThat(export.get("consents")).hasSize(1);
+  }
+
+  @Test
+  void consentCanBeRevoked() throws Exception {
+    String uid = newUid();
+    createHousehold(uid, "Casa");
+    JsonNode consent =
+        body(
+            mvc.perform(
+                    post("/api/privacy/consents")
+                        .header("Authorization", bearer(uid))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                            "{\"type\":\"OPTIONAL_COMMUNICATIONS\",\"version\":\"1.0\",\"accepted\":true}"))
+                .andExpect(status().isOk())
+                .andReturn());
+    String id = consent.get("id").asText();
+
+    JsonNode revoked =
+        body(
+            mvc.perform(
+                    post("/api/privacy/consents/" + id + "/revoke")
+                        .header("Authorization", bearer(uid)))
+                .andExpect(status().isOk())
+                .andReturn());
+    assertThat(revoked.get("revokedAt").isNull()).isFalse();
+  }
+
+  @Test
+  void invalidConsentTypeIsRejected() throws Exception {
+    String uid = newUid();
+    createHousehold(uid, "Casa");
+    mvc.perform(
+            post("/api/privacy/consents")
+                .header("Authorization", bearer(uid))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"type\":\"MARKETING\",\"version\":\"1.0\",\"accepted\":true}"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void deletingSoleOwnerRemovesHousehold() throws Exception {
+    String uid = newUid();
+    createHousehold(uid, "Casa");
+    createItem(uid, "Arroz", 1000);
+
+    mvc.perform(delete("/api/privacy/account").header("Authorization", bearer(uid)))
+        .andExpect(status().isOk());
+
+    mvc.perform(get("/api/households/current").header("Authorization", bearer(uid)))
+        .andExpect(status().isConflict());
+  }
+
+  @Test
+  void deletingOwnerTransfersHouseholdToRemainingMember() throws Exception {
+    String owner = newUid();
+    String member = newUid();
+    createHousehold(owner, "Casa");
+    String token =
+        body(
+                mvc.perform(
+                        post("/api/households/current/invites").header("Authorization", bearer(owner)))
+                    .andReturn())
+            .get("token")
+            .asText();
+    mvc.perform(
+            post("/api/invites/" + token + "/accept").header("Authorization", bearer(member)))
+        .andExpect(status().isOk());
+
+    mvc.perform(delete("/api/privacy/account").header("Authorization", bearer(owner)))
+        .andExpect(status().isOk());
+
+    JsonNode current =
+        body(
+            mvc.perform(get("/api/households/current").header("Authorization", bearer(member)))
+                .andExpect(status().isOk())
+                .andReturn());
+    assertThat(current.get("ownerUid").asText()).isEqualTo(member);
+    assertThat(current.get("role").asText()).isEqualTo("OWNER");
+  }
+}
