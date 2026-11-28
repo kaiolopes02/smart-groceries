@@ -1,6 +1,16 @@
-// Gera src/environments/environment.prod.ts a partir de variáveis de ambiente do build.
+// Gera src/environments/environment.prod.ts a partir do ambiente (.env ou variáveis do shell).
 // A configuração web do Firebase é pública; segredos nunca entram aqui.
 import { writeFileSync } from 'node:fs';
+
+try {
+  process.loadEnvFile('../.env');
+} catch {
+  try {
+    process.loadEnvFile('.env');
+  } catch {
+    // Sem .env: usa apenas as variáveis do processo.
+  }
+}
 
 const required = [
   'API_BASE',
@@ -11,7 +21,10 @@ const required = [
 ];
 const missing = required.filter((key) => !process.env[key]);
 if (missing.length) {
-  console.warn(`Aviso: variáveis de ambiente ausentes: ${missing.join(', ')}`);
+  // Falhar cedo: um dist com __API_BASE__ quebra o app inteiro em silêncio.
+  console.error(`Erro: variáveis de ambiente ausentes: ${missing.join(', ')}`);
+  console.error('Defina as variáveis do build de produção (veja .env.example).');
+  process.exit(1);
 }
 
 const value = (key) => process.env[key] ?? `__${key}__`;

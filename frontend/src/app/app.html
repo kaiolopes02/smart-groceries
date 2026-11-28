@@ -6,10 +6,8 @@
         Smart Groceries
       </a>
       <div class="links">
-        @if (hasHousehold()) {
-          @for (item of nav; track item.path) {
-            <a [routerLink]="item.path" routerLinkActive="active">{{ item.label }}</a>
-          }
+        @for (item of nav; track item.path) {
+          <a [routerLink]="item.path" routerLinkActive="active">{{ item.label }}</a>
         }
       </div>
       <span class="spacer"></span>
@@ -24,8 +22,11 @@
 }
 
 <main id="conteudo" class="container">
-  @if (authError()) {
-    <p class="alert" role="alert">{{ authError() }}</p>
+  @if (fatalError()) {
+    <div class="alert" role="alert">
+      <p class="flush">{{ fatalError() }}</p>
+      <button type="button" class="small" (click)="resetSession()">Recomeçar sessão</button>
+    </div>
   }
   <router-outlet />
 </main>
@@ -36,7 +37,7 @@
   <span class="muted small">Smart Groceries · dados no Brasil (southamerica-east1)</span>
 </footer>
 
-@if (signedIn() && hasHousehold()) {
+@if (signedIn()) {
   <nav class="tabbar" aria-label="Seções do app">
     @for (item of nav; track item.path) {
       <a [routerLink]="item.path" routerLinkActive="active">

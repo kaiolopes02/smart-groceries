@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { ApiService } from './api.service';
+import { ApiError, ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { Profile, Theme } from './models';
 
@@ -10,19 +10,25 @@ export class SessionService {
 
   readonly profile = signal<Profile | null>(null);
   readonly loading = signal(false);
+  readonly error = signal('');
 
   async load(): Promise<Profile | null> {
     if (!this.auth.user()) {
       this.profile.set(null);
+      this.error.set(this.auth.error());
       return null;
     }
     this.loading.set(true);
     try {
       const profile = await this.api.get<Profile>('/api/me');
       this.profile.set(profile);
+      this.error.set('');
       return profile;
-    } catch {
+    } catch (error) {
       this.profile.set(null);
+      this.error.set(
+        error instanceof ApiError ? error.message : 'Falha ao carregar o perfil da família.',
+      );
       return null;
     } finally {
       this.loading.set(false);

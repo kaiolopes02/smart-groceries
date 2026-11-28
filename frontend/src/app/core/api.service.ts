@@ -46,8 +46,8 @@ export class ApiService {
   }
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const token = await this.auth.token();
     try {
+      const token = await this.auth.token();
       return await firstValueFrom(
         this.http.request<T>(method, `${environment.apiBase}${path}`, {
           body,
@@ -66,6 +66,10 @@ export class ApiService {
       }
       const problem = error.error as { title?: string; detail?: string } | null;
       const code = problem?.title ?? `http_${error.status}`;
+      if (error.status === 401) {
+        // Sem sessão válida nada mais funciona: recomeça uma vez e recarrega.
+        this.auth.recoverOnce();
+      }
       const detail =
         problem?.detail ??
         (error.status === 401
@@ -73,6 +77,7 @@ export class ApiService {
           : 'Não foi possível concluir a operação.');
       return new ApiError(error.status, code, detail);
     }
-    return new ApiError(0, 'unknown', 'Erro inesperado.');
+    // Falha antes da requisição: token anônimo não pôde ser obtido.
+    return new ApiError(401, 'token_error', 'Sessão expirada. Use "Recomeçar sessão".');
   }
 }

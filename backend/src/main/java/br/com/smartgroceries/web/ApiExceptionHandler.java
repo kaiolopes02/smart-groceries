@@ -2,8 +2,10 @@ package br.com.smartgroceries.web;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -15,9 +17,13 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class ApiExceptionHandler {
 
   @ExceptionHandler(ApiException.class)
-  public ResponseEntity<ProblemDetail> handle(ApiException e) {
+  public ResponseEntity<ProblemDetail> handle(ApiException e, HttpServletResponse response) {
     ProblemDetail problem = ProblemDetail.forStatusAndDetail(e.status(), e.getMessage());
     problem.setTitle(e.code());
+    if (streamStarted(response)) {
+      // SSE já negociou text/event-stream: escrever JSON aqui quebraria o stream.
+      return ResponseEntity.status(e.status()).build();
+    }
     if (e.retryAfter() != null) {
       return ResponseEntity.status(e.status())
           .header(HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfter()))
@@ -46,7 +52,12 @@ public class ApiExceptionHandler {
   }
 
   @ExceptionHandler(Exception.class)
-  public ResponseEntity<ProblemDetail> handleUnexpected(Exception e) {
+  public ResponseEntity<ProblemDetail> handleUnexpected(Exception e, HttpServletResponse response) {
+    if (streamStarted(response)) {
+      // Cliente SSE desconectou: ruído de rede, não erro de aplicação.
+      org.slf4j.LoggerFactory.getLogger(ApiExceptionHandler.class).debug("stream_closed", e);
+      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+    }
     // Nunca devolve stack trace nem detalhe interno ao cliente.
     org.slf4j.LoggerFactory.getLogger(ApiExceptionHandler.class)
         .error("unhandled_error", e);
@@ -54,5 +65,10 @@ public class ApiExceptionHandler {
         .body(
             ProblemDetail.forStatusAndDetail(
                 HttpStatus.INTERNAL_SERVER_ERROR, "Erro interno. Tente novamente."));
+  }
+
+  private static boolean streamStarted(HttpServletResponse response) {
+    String contentType = response.getContentType();
+    return contentType != null && contentType.startsWith(MediaType.TEXT_EVENT_STREAM_VALUE);
   }
 }

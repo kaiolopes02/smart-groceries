@@ -6,7 +6,7 @@ $frontend = Join-Path $root 'frontend'
 $firebase = Join-Path $root 'firebase'
 
 Start-Process pwsh -ArgumentList '-NoExit', '-Command',
-  "Set-Location '$firebase'; firebase emulators:start --only auth,firestore --project demo-smart-groceries"
+  "Set-Location '$firebase'; firebase emulators:start --only auth,firestore --project demo-smart-groceries --import=../.emulator-data --export-on-exit"
 
 Start-Sleep -Seconds 8
 

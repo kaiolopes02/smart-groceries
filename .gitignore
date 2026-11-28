@@ -18,6 +18,9 @@ node_modules/
 frontend/dist/
 frontend/.angular/
 coverage/
+
+# Emuladores do Firebase (dados locais)
+.emulator-data/
 .firebase/
 firebase-debug.log
 firestore-debug.log

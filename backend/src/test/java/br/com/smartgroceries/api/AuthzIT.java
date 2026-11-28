@@ -30,6 +30,13 @@ class AuthzIT extends ApiIT {
   }
 
   @Test
+  void invalidTokenIsRejectedAsUnauthorized() throws Exception {
+    // Token acima do limite do verificador: precisa sair 401 do filtro, nunca 500.
+    mvc.perform(get("/api/items").header("Authorization", "Bearer " + "x".repeat(200)))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
   void unverifiedEmailCannotWriteButCanRead() throws Exception {
     String uid = newUid();
     createHousehold(uid, "Casa");

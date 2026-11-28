@@ -36,13 +36,39 @@ public class AuthFilter extends OncePerRequestFilter {
       throws ServletException, IOException {
     String header = request.getHeader("Authorization");
     if (header != null && header.startsWith("Bearer ")) {
-      AppUser user = verifier.verify(header.substring(7).trim());
+      AppUser user;
+      try {
+        user = verifier.verify(header.substring(7).trim());
+      } catch (ApiException e) {
+        // Exceção em filtro não passa pelo @RestControllerAdvice: responder aqui.
+        writeProblem(response, e);
+        return;
+      }
       var authentication =
           new UsernamePasswordAuthenticationToken(
               user, null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
       SecurityContextHolder.getContext().setAuthentication(authentication);
     }
     chain.doFilter(request, response);
+  }
+
+  private static void writeProblem(HttpServletResponse response, ApiException e) throws IOException {
+    response.setStatus(e.status().value());
+    response.setContentType("application/problem+json");
+    response.setCharacterEncoding("UTF-8");
+    if (e.retryAfter() != null) {
+      response.setHeader("Retry-After", String.valueOf(e.retryAfter()));
+    }
+    response
+        .getWriter()
+        .write(
+            "{\"title\":\""
+                + e.code()
+                + "\",\"status\":"
+                + e.status().value()
+                + ",\"detail\":\""
+                + e.getMessage().replace("\"", "'")
+                + "\"}");
   }
 
   public static AppUser current() {

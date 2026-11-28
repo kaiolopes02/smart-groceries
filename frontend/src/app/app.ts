@@ -18,6 +18,14 @@ export class App {
   private readonly realtime = inject(RealtimeService);
   protected readonly theme = inject(ThemeService);
   protected readonly authError = this.auth.error;
+  protected readonly sessionError = this.session.error;
+
+  /** Combina as duas fontes: erro de login e erro ao carregar o perfil. */
+  protected readonly fatalError = computed(() => this.authError() || this.sessionError());
+
+  protected resetSession(): void {
+    void this.auth.reset();
+  }
 
   constructor() {
     effect(() => {

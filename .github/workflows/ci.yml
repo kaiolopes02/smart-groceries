@@ -47,3 +47,10 @@ jobs:
       - run: npm ci
       - run: npx ng test --watch=false
       - run: npm run build
+        env:
+          # Valores públicos de demonstração: o CI só valida que o build compila.
+          API_BASE: http://localhost:8080
+          FIREBASE_API_KEY: demo-api-key
+          FIREBASE_AUTH_DOMAIN: demo-smart-groceries.firebaseapp.com
+          FIREBASE_PROJECT_ID: demo-smart-groceries
+          FIREBASE_APP_ID: 1:000000000000:web:0000000000000000000000

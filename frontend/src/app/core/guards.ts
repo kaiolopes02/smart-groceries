@@ -7,7 +7,8 @@ import { SessionService } from './session.service';
 export const sessionGuard: CanActivateFn = async () => {
   const auth = inject(AuthService);
   const session = inject(SessionService);
-  await auth.ready;
+  // Nunca deixa a navegação pendurada: 8 s é o teto para a sessão anônima.
+  await Promise.race([auth.ready, new Promise((resolve) => setTimeout(resolve, 8000))]);
   if (auth.user() && !session.profile()) {
     await session.load();
   }
