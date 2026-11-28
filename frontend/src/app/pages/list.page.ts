@@ -12,10 +12,13 @@ import {
   UNITS,
   Unit,
 } from '../core/models';
+import { ListSort, sortItems } from '../core/list-sort';
 import { OfflineService } from '../core/offline.service';
 import { RealtimeService } from '../core/realtime.service';
 import { SessionService } from '../core/session.service';
 import { IconComponent } from '../shared/icon';
+
+const SORT_KEY = 'sg.listSort';
 
 interface ListResponse {
   items: Item[];
@@ -63,6 +66,9 @@ interface ListResponse {
         display: grid;
         gap: 0.5rem;
       }
+      .sort-chips {
+        margin-bottom: 0.75rem;
+      }
     `,
   ],
 })
@@ -81,6 +87,9 @@ export class ListPage {
   protected readonly search = signal('');
   protected readonly categoryFilter = signal<Category | 'TODAS'>('TODAS');
   protected readonly editing = signal<Item | null>(null);
+  protected readonly order = signal<ListSort>(
+    localStorage.getItem(SORT_KEY) === 'ALFABETICO' ? 'ALFABETICO' : 'RECENTE',
+  );
 
   protected readonly Math = Math;
   protected readonly categories = CATEGORIES;
@@ -96,12 +105,20 @@ export class ListPage {
   protected readonly visible = computed(() => {
     const term = this.search().trim().toLowerCase();
     const category = this.categoryFilter();
-    return this.items().filter(
-      (item) =>
-        (category === 'TODAS' || item.category === category) &&
-        (term === '' || item.name.toLowerCase().includes(term)),
+    return sortItems(
+      this.items().filter(
+        (item) =>
+          (category === 'TODAS' || item.category === category) &&
+          (term === '' || item.name.toLowerCase().includes(term)),
+      ),
+      this.order(),
     );
   });
+
+  protected setOrder(order: ListSort): void {
+    this.order.set(order);
+    localStorage.setItem(SORT_KEY, order);
+  }
 
   protected readonly quantityEntries = computed(() => {
     const summary = this.summary();
@@ -209,7 +226,10 @@ export class ListPage {
       return;
     }
     await this.run(async () => {
-      await this.api.patch(`/api/items/${item.id}`, { ...this.editDraft, name: this.editDraft.name.trim() });
+      await this.api.patch(`/api/items/${item.id}`, {
+        ...this.editDraft,
+        name: this.editDraft.name.trim(),
+      });
       this.editing.set(null);
     });
   }

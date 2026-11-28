@@ -1,6 +1,7 @@
 export const environment = {
   production: false,
-  apiBase: 'http://localhost:8080',
+  // Celular e PC usam o mesmo host do documento para chegar à API na rede local.
+  apiBase: `http://${location.hostname}:8080`,
   useEmulators: true,
   firebase: {
     // Valores de demonstração: o emulador não valida a apiKey.

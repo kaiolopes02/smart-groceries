@@ -20,7 +20,7 @@ export class AuthService {
 
   constructor() {
     if (environment.useEmulators) {
-      connectAuthEmulator(this.auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+      connectAuthEmulator(this.auth, `http://${location.hostname}:9099`, { disableWarnings: true });
     }
     this.ready = new Promise<void>((resolve) => {
       onAuthStateChanged(this.auth, (user) => {

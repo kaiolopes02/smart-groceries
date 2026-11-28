@@ -119,6 +119,25 @@
     />
   </div>
 
+  <div class="chips sort-chips" role="group" aria-label="Ordenar lista">
+    <button
+      class="chip"
+      type="button"
+      [attr.aria-pressed]="order() === 'RECENTE'"
+      (click)="setOrder('RECENTE')"
+    >
+      Recentes
+    </button>
+    <button
+      class="chip"
+      type="button"
+      [attr.aria-pressed]="order() === 'ALFABETICO'"
+      (click)="setOrder('ALFABETICO')"
+    >
+      A–Z
+    </button>
+  </div>
+
   <div class="chips scroll" role="group" aria-label="Filtrar por categoria">
     <button
       class="chip"
