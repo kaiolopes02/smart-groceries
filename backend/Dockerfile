@@ -14,7 +14,11 @@ COPY backend/mvnw backend/pom.xml ./
 RUN sh ./mvnw -B -DskipTests dependency:go-offline
 COPY backend/src src
 COPY --from=web /web/dist/frontend/browser/ src/main/resources/static/
+# Falha cedo se o bundle não chegou: um jar sem static derruba a rota /.
+RUN test -f src/main/resources/static/index.html
 RUN sh ./mvnw -B -DskipTests package
+# Confirma que o Spring Boot empacotou o bundle dentro do jar.
+RUN jar tf target/backend-0.1.0.jar | grep -q 'BOOT-INF/classes/static/index.html'
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
