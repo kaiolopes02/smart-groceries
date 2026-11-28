@@ -1,33 +1,19 @@
 # Blueprint do Render. Segredos usam sync: false e são preenchidos no painel ou pela API.
-# Um único serviço: o Spring Boot serve o Angular compilado em src/main/resources/static.
+# Um único serviço: o Dockerfile compila o Angular e o backend, que serve o app em /.
 services:
   - type: web
     name: smart-groceries-api
-    runtime: java
+    runtime: docker
     plan: free
     region: oregon
-    buildCommand: >-
-      npm ci --prefix frontend &&
-      npm run build --prefix frontend &&
-      rm -rf backend/src/main/resources/static &&
-      mkdir -p backend/src/main/resources/static &&
-      cp -r frontend/dist/frontend/browser/. backend/src/main/resources/static/ &&
-      bash backend/mvnw -B -DskipTests -f backend/pom.xml package
-    startCommand: java -Xmx320m -jar backend/target/backend-0.1.0.jar
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./
     healthCheckPath: /api/health
     envVars:
-      - key: JAVA_VERSION
-        value: '21'
       - key: FIREBASE_PROJECT_ID
         value: smart-groceries-9883e
       - key: APP_REQUIRE_EMAIL_VERIFIED
         value: 'true'
-      - key: FIREBASE_API_KEY
-        value: AIzaSyCCxc6YWQCpnMGPhE8AC07v6KnOTsmeEAE
-      - key: FIREBASE_AUTH_DOMAIN
-        value: smart-groceries-9883e.firebaseapp.com
-      - key: FIREBASE_APP_ID
-        value: '1:1066728989879:web:55ee238f8892ca94ec1932'
       - key: APP_CORS_ALLOWED_ORIGINS
         sync: false
       - key: APP_AUDIT_SALT

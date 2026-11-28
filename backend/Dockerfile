@@ -1,9 +1,19 @@
+# Build do Angular: usa environment.prod.ts versionado (config pública do Firebase).
+FROM node:22-alpine AS web
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npx ng build
+
+# Build do backend com o bundle embutido em classpath:/static.
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /app
-COPY .mvn .mvn
-COPY mvnw pom.xml ./
+COPY backend/.mvn .mvn
+COPY backend/mvnw backend/pom.xml ./
 RUN sh ./mvnw -B -DskipTests dependency:go-offline
-COPY src src
+COPY backend/src src
+COPY --from=web /web/dist/frontend/browser/ src/main/resources/static/
 RUN sh ./mvnw -B -DskipTests package
 
 FROM eclipse-temurin:21-jre

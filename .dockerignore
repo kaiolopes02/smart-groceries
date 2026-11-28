@@ -1,0 +1,8 @@
+# Contexto do build é a raiz do repositório (frontend + backend).
+.git
+**/node_modules
+**/dist
+**/target
+**/.angular
+.emulator-data
+*.log

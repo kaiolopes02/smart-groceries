@@ -118,11 +118,10 @@ Um único serviço web no Render, região `oregon`, plano gratuito.
 | --- | --- |
 | App + API | https://smart-groceries-api.onrender.com |
 
-O mesmo Spring Boot serve o Angular compilado em `src/main/resources/static`, então não há
-CORS: frontend e API compartilham a origem. O build do Render compila o frontend
-(`frontend/scripts/env.mjs` gera `environment.prod.ts` com a configuração pública do Firebase),
-copia `dist/frontend/browser` para dentro do backend e empacota o jar. A API lê a chave de
-serviço de `FIREBASE_CREDENTIALS_JSON`.
+O mesmo Spring Boot serve o Angular compilado em `classpath:/static`, então não há CORS:
+frontend e API compartilham a origem. `backend/Dockerfile` faz build em três estágios (Node
+compila o Angular, Maven empacota o jar com o bundle dentro), e `environment.prod.ts` já contém
+a configuração pública do Firebase. A API lê a chave de serviço de `FIREBASE_CREDENTIALS_JSON`.
 
 `API_BASE` é opcional: vazio significa "mesma origem". Rotas novas do Angular precisam ser
 adicionadas em `backend/.../web/SpaController.java` para o deep link funcionar.
