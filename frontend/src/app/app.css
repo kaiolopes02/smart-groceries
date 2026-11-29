@@ -49,16 +49,6 @@
   background: var(--ok);
 }
 
-.footer {
-  display: flex;
-  gap: 1rem;
-  flex-wrap: wrap;
-  align-items: center;
-  padding-block: 1.25rem 2rem;
-  border-top: 1px solid var(--border);
-  margin-top: 1.5rem;
-}
-
 .tabbar {
   display: none;
 }
@@ -99,9 +89,5 @@
   }
   .tabbar a.active {
     color: var(--primary);
-  }
-
-  .footer {
-    padding-bottom: calc(2rem + 64px + env(safe-area-inset-bottom));
   }
 }

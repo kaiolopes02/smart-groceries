@@ -39,10 +39,6 @@
   <router-outlet />
 </main>
 
-<footer class="container footer">
-  <span class="muted small">Smart Groceries · dados no Brasil (southamerica-east1)</span>
-</footer>
-
 @if (signedIn()) {
   <nav class="tabbar" aria-label="Seções do app">
     @for (item of nav; track item.path) {
