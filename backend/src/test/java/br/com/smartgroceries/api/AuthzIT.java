@@ -141,6 +141,24 @@ class AuthzIT extends ApiIT {
   }
 
   @Test
+  void ownerCannotAcceptOwnInvite() throws Exception {
+    String owner = newUid();
+    createHousehold(owner, "Casa");
+    String token = inviteToken(owner);
+
+    mvc.perform(post("/api/invites/" + token + "/accept").header("Authorization", bearer(owner)))
+        .andExpect(status().isConflict());
+
+    JsonNode current =
+        body(
+            mvc.perform(
+                    get("/api/households/current").header("Authorization", bearer(owner)))
+                .andExpect(status().isOk())
+                .andReturn());
+    org.assertj.core.api.Assertions.assertThat(current.get("name").asText()).isEqualTo("Casa");
+  }
+
+  @Test
   void anonymousSessionGetsHouseholdAutomaticallyAndCanWrite() throws Exception {
     String uid = "anon:" + newUid();
 

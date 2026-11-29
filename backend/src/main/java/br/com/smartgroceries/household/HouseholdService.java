@@ -186,12 +186,18 @@ public class HouseholdService {
                     throw ApiException.notFound("Convite inválido ou expirado.");
                   }
                   DocumentSnapshot user = Store.txGet(tx, store.user(uid));
-                  if (Store.str(user, "householdId") != null) {
+                  String currentHid = Store.str(user, "householdId");
+                  String targetHid = Store.str(invite, "householdId");
+                  if (targetHid != null && targetHid.equals(currentHid)) {
+                    throw ApiException.conflict(
+                        "already_member", "Você já está nesta família.");
+                  }
+                  if (currentHid != null) {
                     throw ApiException.conflict(
                         "already_has_household",
                         "Saia da família atual antes de entrar em outra.");
                   }
-                  hid[0] = Store.str(invite, "householdId");
+                  hid[0] = targetHid;
                   tx.set(
                       store.member(hid[0], uid),
                       Store.map("role", MEMBER, "joinedAt", Store.ts(now)));
@@ -307,6 +313,7 @@ public class HouseholdService {
     }
     DocumentSnapshot hh = Store.await(store.household(Store.str(invite, "householdId")).get());
     return Store.map(
+        "householdId", Store.str(invite, "householdId"),
         "householdName", Store.str(hh, "name"),
         "expiresAt", expiresAt,
         "usesLeft", maxUses - uses);

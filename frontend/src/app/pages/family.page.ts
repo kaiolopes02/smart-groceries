@@ -209,7 +209,7 @@ export class FamilyPage {
     await this.run(async () => {
       await this.api.post('/api/households/current/leave');
       await this.session.load();
-      await this.router.navigate(['/familia/nova']);
+      await this.router.navigate(['/familia']);
     });
   }
 
