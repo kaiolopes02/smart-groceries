@@ -86,6 +86,6 @@ impacto e próxima ação. Nenhum item aqui é segredo.
 
 - Regras do Firestore negam todo acesso de cliente (verificado: 403).
 - Token nunca em URL.
-- Escrita exige e-mail verificado.
+- Trava de e-mail verificado existe como opção (`APP_REQUIRE_EMAIL_VERIFIED`), desligada por padrão.
 - Testes de autorização negativa automatizados.
 - Erros sem detalhe interno.

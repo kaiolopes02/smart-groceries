@@ -18,8 +18,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 public class AuthFilter extends OncePerRequestFilter {
 
-  /** Produção exige e-mail verificado; o perfil dev pode relaxar para teste local. */
-  private static volatile boolean requireVerified = true;
+  /** Opcional e desligado por padrão; ligue com APP_REQUIRE_EMAIL_VERIFIED=true. */
+  private static volatile boolean requireVerified = false;
 
   private final TokenVerifier verifier;
 

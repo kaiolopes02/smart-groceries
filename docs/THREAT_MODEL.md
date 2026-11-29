@@ -71,7 +71,7 @@ tem mitigação e risco residual.
 | --- | --- | --- |
 | Membro executar ação de dono | `requireOwner` em todas as rotas de administração | Nenhum caminho conhecido |
 | Entrar em duas famílias | `householdId` único; conflito 409 | Nenhum caminho conhecido |
-| Escrita sem e-mail verificado | `currentForWrite` | Conta verificada comprometida |
+| Escrita sem e-mail verificado | `currentForWrite`, ligado por `APP_REQUIRE_EMAIL_VERIFIED=true` (desligado por padrão) | Sem a trava, conta é identificada pelo uid |
 
 ## Ameaças específicas do cliente
 

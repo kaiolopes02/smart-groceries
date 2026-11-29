@@ -555,7 +555,7 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
     Forbidden:
-      description: Sem permissão, papel insuficiente ou e-mail não verificado
+      description: Sem permissão, papel insuficiente ou e-mail não verificado (trava opcional)
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }

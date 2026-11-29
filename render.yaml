@@ -13,7 +13,7 @@ services:
       - key: FIREBASE_PROJECT_ID
         value: smart-groceries-9883e
       - key: APP_REQUIRE_EMAIL_VERIFIED
-        value: 'true'
+        value: 'false'
       - key: APP_CORS_ALLOWED_ORIGINS
         sync: false
       - key: APP_AUDIT_SALT

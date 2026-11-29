@@ -10,8 +10,8 @@ absoluta.
 - Verificação de assinatura e de revogação (`verifyIdToken(token, true)`).
 - Sessão stateless; nenhum cookie de autenticação.
 - O cliente usa `signInAnonymously`; não há cadastro, senha ou e-mail.
-- Escrita exige `email_verified` para contas com e-mail. Sessão anônima não tem e-mail e é
-  liberada explicitamente (`AppUser.anonymous`).
+- Trava de escrita sem `email_verified` existe, mas é opcional e desligada por padrão
+  (`APP_REQUIRE_EMAIL_VERIFIED=true` liga). Não há fluxo no cliente para verificar e-mail.
 - Mensagens de erro de login no cliente são genéricas e não revelam existência de conta.
 
 ## Autorização
@@ -21,8 +21,8 @@ absoluta.
 - Nenhum identificador de família ou papel é aceito do cliente para autorização.
 - Ações de administração passam por `requireOwner`.
 - Recurso de outra família responde 404, não 403, para não revelar existência.
-- Testes automatizados cobrem: sem token, token inválido, e-mail não verificado, outra família,
-  membro tentando ação de dono.
+- Testes automatizados cobrem: sem token, token inválido, e-mail não verificado (com a trava
+  ligada), outra família, membro tentando ação de dono.
 
 ## Entrada e saída
 

@@ -8,6 +8,8 @@ spring:
 app:
   auth:
     mode: test
+    # A trava é opcional e desligada por padrão; o IT de autorização liga para cobri-la.
+    require-email-verified: true
   firebase:
     delete-auth-user: false
     project-id: demo-smart-groceries

@@ -26,7 +26,7 @@ app:
     delete-auth-user: ${FIREBASE_DELETE_AUTH_USER:true}
   auth:
     mode: ${APP_AUTH_MODE:firebase}
-    require-email-verified: ${APP_REQUIRE_EMAIL_VERIFIED:true}
+    require-email-verified: ${APP_REQUIRE_EMAIL_VERIFIED:false}
   audit:
     salt: ${APP_AUDIT_SALT:dev-only-salt-change-in-production}
   limits:

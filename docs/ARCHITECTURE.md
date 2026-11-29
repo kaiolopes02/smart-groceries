@@ -72,7 +72,8 @@ auditLogs/{id}                       auditoria pseudonimizada (TTL 12 meses)
 ### Autorização
 
 - Requisições sem token: 401.
-- Escrita com e-mail não verificado: 403 `email_not_verified`.
+- Escrita com e-mail não verificado: 403 `email_not_verified`, apenas se
+  `APP_REQUIRE_EMAIL_VERIFIED=true` (desligado por padrão).
 - Vínculo com família lido de `users/{uid}.householdId`; nunca do cliente.
 - Ações de proprietário exigem `role == OWNER` no documento de membro.
 - Item de outra família: 404, para não revelar existência.
