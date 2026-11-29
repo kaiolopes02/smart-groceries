@@ -16,18 +16,8 @@
     <link rel="apple-touch-icon" href="/icons/icon-maskable-192x192.png?v=2" />
     <link rel="manifest" href="manifest.webmanifest" />
 
-    <!-- Aplica o tema salvo antes do primeiro paint e marca o início do boot. -->
-    <script>
-      (function () {
-        window.__sgBootStart = Date.now();
-        try {
-          var theme = localStorage.getItem('smart-groceries-theme');
-          if (theme) document.documentElement.dataset.theme = theme;
-        } catch (error) {
-          /* localStorage bloqueado: segue no tema padrão. */
-        }
-      })();
-    </script>
+    <!-- Arquivo externo: a CSP de produção só permite scripts do próprio host. -->
+    <script src="boot.js"></script>
 
     <!--
       CSS crítico da tela de carregamento. Duplica as cores de styles.css de propósito:

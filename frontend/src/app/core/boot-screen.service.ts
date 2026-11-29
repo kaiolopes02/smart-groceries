@@ -67,6 +67,8 @@ export class BootScreenService {
     }
 
     this.timer = setInterval(() => this.tick(), TICK_MS);
+    // A navegação inicial pode terminar antes desta assinatura em build de produção.
+    this.navigated = this.router.navigated;
     this.router.events.subscribe((event) => {
       if (event instanceof NavigationEnd) {
         this.navigated = true;

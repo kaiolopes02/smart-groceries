@@ -42,6 +42,11 @@ describe('BootScreenService', () => {
   afterEach(() => {
     vi.useRealTimers();
     document.body.innerHTML = '';
+    user.set(null);
+    authError.set('');
+    sessionError.set('');
+    pending.set(0);
+    waking.set(false);
     TestBed.resetTestingModule();
   });
 
@@ -83,6 +88,35 @@ describe('BootScreenService', () => {
 
     expect(document.getElementById('boot-screen')).toBeNull();
     expect(document.querySelector('app-root')?.hasAttribute('inert')).toBe(false);
+  });
+
+  it('sai da tela quando a navegação inicial já terminou antes do start', async () => {
+    document.body.innerHTML = `
+      <div id="boot-screen">
+        <p id="boot-stage"></p>
+        <p id="boot-hint"></p>
+        <p id="boot-elapsed"></p>
+        <button id="boot-retry" hidden></button>
+      </div>
+      <app-root></app-root>
+    `;
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: Router, useValue: { events, navigated: true } },
+        { provide: AuthService, useValue: { user, error: authError } },
+        { provide: SessionService, useValue: { error: sessionError, profile: () => null } },
+        { provide: ApiService, useValue: { pending, waking } },
+      ],
+    });
+
+    vi.useFakeTimers();
+    user.set({ uid: 'u1' });
+    const service = TestBed.inject(BootScreenService);
+    service.start();
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(document.getElementById('boot-screen')).toBeNull();
   });
 
   it('mostra erro e botão de recarregar quando a sessão falha', async () => {
