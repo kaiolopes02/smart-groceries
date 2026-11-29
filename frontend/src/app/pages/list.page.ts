@@ -86,6 +86,10 @@ export class ListPage {
   protected readonly notice = signal('');
   protected readonly search = signal('');
   protected readonly categoryFilter = signal<Category | 'TODAS'>('TODAS');
+  protected readonly filtersOpen = signal(false);
+  protected readonly activeFilters = computed(
+    () => (this.search().trim() ? 1 : 0) + (this.categoryFilter() !== 'TODAS' ? 1 : 0),
+  );
   protected readonly editing = signal<Item | null>(null);
   protected readonly order = signal<ListSort>(
     localStorage.getItem(SORT_KEY) === 'ALFABETICO' ? 'ALFABETICO' : 'RECENTE',

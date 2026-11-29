@@ -40,8 +40,7 @@
   </div>
 </section>
 
-<section class="card">
-  <h2>Adicionar item</h2>
+<section class="section">
   <form (ngSubmit)="add()" novalidate>
     <div class="quick-add">
       <label class="sr-only" for="new-name">Nome do item</label>
@@ -107,78 +106,104 @@
   </form>
 </section>
 
-<section class="card">
-  <div class="field">
-    <label for="search">Buscar</label>
-    <input
-      id="search"
-      type="search"
-      placeholder="Nome do item"
-      [ngModel]="search()"
-      (ngModelChange)="search.set($event)"
-    />
-  </div>
-
-  <div class="chips sort-chips" role="group" aria-label="Ordenar lista">
+<section class="section">
+  <div class="filter-bar">
     <button
-      class="chip"
       type="button"
-      [attr.aria-pressed]="order() === 'RECENTE'"
-      (click)="setOrder('RECENTE')"
+      aria-controls="filters"
+      [attr.aria-expanded]="filtersOpen()"
+      (click)="filtersOpen.set(!filtersOpen())"
     >
-      Recentes
+      <app-icon name="list" [size]="18" />
+      Filtrar{{ activeFilters() ? ' (' + activeFilters() + ')' : '' }}
     </button>
-    <button
-      class="chip"
-      type="button"
-      [attr.aria-pressed]="order() === 'ALFABETICO'"
-      (click)="setOrder('ALFABETICO')"
-    >
-      A–Z
-    </button>
-  </div>
-
-  <div class="chips scroll" role="group" aria-label="Filtrar por categoria">
-    <button
-      class="chip"
-      type="button"
-      [attr.aria-pressed]="categoryFilter() === 'TODAS'"
-      (click)="categoryFilter.set('TODAS')"
-    >
-      Todas
-    </button>
-    @for (category of categories; track category) {
-      <button
-        class="chip"
-        type="button"
-        [attr.aria-pressed]="categoryFilter() === category"
-        (click)="categoryFilter.set(category)"
-      >
-        {{ label[category] }}
+    @if (activeFilters()) {
+      <button type="button" class="ghost" (click)="search.set(''); categoryFilter.set('TODAS')">
+        Limpar
       </button>
     }
   </div>
 
-  <details class="more">
-    <summary>Ações em massa</summary>
-    <div class="row">
-      <button type="button" class="small" (click)="bulk('MARK_ALL_BOUGHT')" [disabled]="busy()">
-        Marcar tudo como comprado
-      </button>
-      <button type="button" class="small" (click)="bulk('CLEAR_ALL_BOUGHT')" [disabled]="busy()">
-        Desmarcar comprados
-      </button>
-      <button type="button" class="small" (click)="bulk('INCLUDE_ALL')" [disabled]="busy()">
-        Incluir tudo no total
-      </button>
-      <button type="button" class="small" (click)="bulk('EXCLUDE_ALL')" [disabled]="busy()">
-        Excluir tudo do total
-      </button>
+  @if (filtersOpen()) {
+    <div class="filter-panel" id="filters">
+      <div class="field">
+        <label for="search">Buscar</label>
+        <input
+          id="search"
+          type="search"
+          placeholder="Nome do item"
+          [ngModel]="search()"
+          (ngModelChange)="search.set($event)"
+        />
+      </div>
+
+      <div class="chips sort-chips" role="group" aria-label="Ordenar lista">
+        <button
+          class="chip"
+          type="button"
+          [attr.aria-pressed]="order() === 'RECENTE'"
+          (click)="setOrder('RECENTE')"
+        >
+          Recentes
+        </button>
+        <button
+          class="chip"
+          type="button"
+          [attr.aria-pressed]="order() === 'ALFABETICO'"
+          (click)="setOrder('ALFABETICO')"
+        >
+          A–Z
+        </button>
+      </div>
+
+      <div class="chips scroll" role="group" aria-label="Filtrar por categoria">
+        <button
+          class="chip"
+          type="button"
+          [attr.aria-pressed]="categoryFilter() === 'TODAS'"
+          (click)="categoryFilter.set('TODAS')"
+        >
+          Todas
+        </button>
+        @for (category of categories; track category) {
+          <button
+            class="chip"
+            type="button"
+            [attr.aria-pressed]="categoryFilter() === category"
+            (click)="categoryFilter.set(category)"
+          >
+            {{ label[category] }}
+          </button>
+        }
+      </div>
+
+      <details class="more">
+        <summary>Ações em massa</summary>
+        <div class="row">
+          <button type="button" class="small" (click)="bulk('MARK_ALL_BOUGHT')" [disabled]="busy()">
+            Marcar tudo como comprado
+          </button>
+          <button
+            type="button"
+            class="small"
+            (click)="bulk('CLEAR_ALL_BOUGHT')"
+            [disabled]="busy()"
+          >
+            Desmarcar comprados
+          </button>
+          <button type="button" class="small" (click)="bulk('INCLUDE_ALL')" [disabled]="busy()">
+            Incluir tudo no total
+          </button>
+          <button type="button" class="small" (click)="bulk('EXCLUDE_ALL')" [disabled]="busy()">
+            Excluir tudo do total
+          </button>
+        </div>
+      </details>
     </div>
-  </details>
+  }
 </section>
 
-<section class="card" aria-label="Itens da lista">
+<section class="section" aria-label="Itens da lista">
   @if (loading()) {
     <p class="sr-only" role="status">Carregando lista…</p>
     <div class="skeleton"></div>
@@ -296,7 +321,7 @@
 </section>
 
 <div class="row">
-  <button class="accent" type="button" (click)="finish()" [disabled]="busy() || !summary()?.total">
+  <button class="primary" type="button" (click)="finish()" [disabled]="busy() || !summary()?.total">
     <app-icon name="check" [size]="18" />
     Finalizar compra
   </button>

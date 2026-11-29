@@ -3,6 +3,7 @@
   align-items: center;
   gap: 0.5rem;
   font-family: var(--font-heading);
+  font-size: 0.9375rem;
   font-weight: 700;
   color: var(--text);
   text-decoration: none;
@@ -13,10 +14,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   flex: none;
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--primary);
   color: var(--primary-contrast);
 }
@@ -28,10 +29,24 @@
   align-items: center;
 }
 
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.status .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border-control);
+}
 .status.live {
   color: var(--ok);
-  border: 1px solid var(--ok);
-  background: transparent;
+}
+.status.live .dot {
+  background: var(--ok);
 }
 
 .footer {
@@ -39,16 +54,22 @@
   gap: 1rem;
   flex-wrap: wrap;
   align-items: center;
-  padding-block: 1.5rem 2rem;
+  padding-block: 1.25rem 2rem;
   border-top: 1px solid var(--border);
-  margin-top: 2rem;
+  margin-top: 1.5rem;
 }
 
-.tabbar { display: none; }
+.tabbar {
+  display: none;
+}
 
 @media (max-width: 760px) {
-  .links { display: none; }
-  .spacer { display: none; }
+  .links {
+    display: none;
+  }
+  .spacer {
+    display: none;
+  }
 
   .tabbar {
     position: fixed;
@@ -57,7 +78,7 @@
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     gap: 2px;
-    background: var(--surface);
+    background: var(--bg);
     border-top: 1px solid var(--border);
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
   }
@@ -76,7 +97,11 @@
     font-weight: 600;
     line-height: 1.1;
   }
-  .tabbar a.active { color: var(--primary); background: var(--surface-2); }
+  .tabbar a.active {
+    color: var(--primary);
+  }
 
-  .footer { padding-bottom: calc(2rem + 64px + env(safe-area-inset-bottom)); }
+  .footer {
+    padding-bottom: calc(2rem + 64px + env(safe-area-inset-bottom));
+  }
 }

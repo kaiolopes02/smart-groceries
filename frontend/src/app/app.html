@@ -12,11 +12,12 @@
       </div>
       <span class="spacer"></span>
       <span
-        class="badge status"
+        class="status"
         [class.live]="realtimeStatus() === 'live'"
         [attr.aria-label]="'Conexão: ' + statusLabel()"
-        >{{ statusLabel() }}</span
       >
+        <span class="dot" aria-hidden="true"></span>{{ statusLabel() }}
+      </span>
     </nav>
   </header>
 }
@@ -24,7 +25,9 @@
 <main id="conteudo" class="container">
   @if (waking()) {
     <div class="alert" role="status">
-      <p class="flush">Acordando o servidor… o primeiro acesso após um tempo parado leva até 1 minuto.</p>
+      <p class="flush">
+        Acordando o servidor… o primeiro acesso após um tempo parado leva até 1 minuto.
+      </p>
     </div>
   }
   @if (fatalError()) {

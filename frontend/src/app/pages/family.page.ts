@@ -20,7 +20,7 @@ import { SessionService } from '../core/session.service';
     }
 
     @if (household(); as hh) {
-      <section class="card stack">
+      <section class="section stack">
         <div class="row">
           <div class="grow">
             <h2 class="flush">{{ hh.name }}</h2>
@@ -41,7 +41,7 @@ import { SessionService } from '../core/session.service';
         }
       </section>
 
-      <section class="card">
+      <section class="section">
         <h2>Membros</h2>
         <ul class="plain-list">
           @for (member of hh.members; track member.uid) {
@@ -58,7 +58,12 @@ import { SessionService } from '../core/session.service';
                   <button type="button" (click)="transfer(member.uid)" [disabled]="busy()">
                     Tornar proprietário
                   </button>
-                  <button class="danger" type="button" (click)="removeMember(member.uid)" [disabled]="busy()">
+                  <button
+                    class="danger"
+                    type="button"
+                    (click)="removeMember(member.uid)"
+                    [disabled]="busy()"
+                  >
                     Remover
                   </button>
                 </div>
@@ -69,11 +74,10 @@ import { SessionService } from '../core/session.service';
       </section>
 
       @if (hh.role === 'OWNER') {
-        <section class="card stack">
+        <section class="section stack">
           <h2>Convidar</h2>
           <p class="small muted">
-            O convite vale 24 horas e para até 5 pessoas. Compartilhe apenas com quem você
-            confia.
+            O convite vale 24 horas e para até 5 pessoas. Compartilhe apenas com quem você confia.
           </p>
           <div class="row">
             <button class="primary" type="button" (click)="createInvite()" [disabled]="busy()">
@@ -90,12 +94,10 @@ import { SessionService } from '../core/session.service';
         </section>
       }
 
-      <section class="card stack">
+      <section class="section stack">
         <h2>Sair da família</h2>
         @if (hh.role === 'OWNER' && hh.members.length > 1) {
-          <p class="small">
-            Transfira a propriedade para outro membro antes de sair.
-          </p>
+          <p class="small">Transfira a propriedade para outro membro antes de sair.</p>
         } @else {
           <p class="small">
             @if (hh.members.length === 1) {

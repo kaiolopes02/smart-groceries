@@ -15,9 +15,204 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192x192.png?v=2" />
     <link rel="apple-touch-icon" href="/icons/icon-maskable-192x192.png?v=2" />
     <link rel="manifest" href="manifest.webmanifest" />
+
+    <!-- Aplica o tema salvo antes do primeiro paint e marca o início do boot. -->
+    <script>
+      (function () {
+        window.__sgBootStart = Date.now();
+        try {
+          var theme = localStorage.getItem('smart-groceries-theme');
+          if (theme) document.documentElement.dataset.theme = theme;
+        } catch (error) {
+          /* localStorage bloqueado: segue no tema padrão. */
+        }
+      })();
+    </script>
+
+    <!--
+      CSS crítico da tela de carregamento. Duplica as cores de styles.css de propósito:
+      o bundle do Angular ainda não rodou quando esta tela aparece.
+    -->
+    <style>
+      html {
+        background: #f7f9f8;
+        color-scheme: light;
+      }
+      html[data-theme='ESCURO'] {
+        background: #0e1116;
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+      }
+      #boot-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 200;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        padding: 24px;
+        text-align: center;
+        background: #f7f9f8;
+        color: #101418;
+        font-family:
+          'Nunito Sans',
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        opacity: 1;
+      }
+      html[data-theme='ESCURO'] #boot-screen {
+        background: #0e1116;
+        color: #f2f5f9;
+      }
+      #boot-screen.boot-leaving {
+        opacity: 0;
+        transition: opacity 200ms ease;
+        pointer-events: none;
+      }
+      .boot-mark {
+        display: grid;
+        place-items: center;
+        width: 56px;
+        height: 56px;
+        border-radius: 16px;
+        background: #047857;
+        color: #ffffff;
+      }
+      html[data-theme='ESCURO'] .boot-mark {
+        background: #34d399;
+        color: #062b20;
+      }
+      .boot-name {
+        margin: 16px 0 0;
+        font-family: 'Rubik', 'Nunito Sans', system-ui, sans-serif;
+        font-size: 17px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .boot-stage {
+        margin: 20px 0 0;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .boot-hint {
+        margin: 6px 0 0;
+        max-width: 28ch;
+        font-size: 13px;
+        line-height: 1.45;
+        color: #52606b;
+      }
+      html[data-theme='ESCURO'] .boot-hint {
+        color: #aab6c4;
+      }
+      .boot-bar {
+        width: 180px;
+        height: 3px;
+        margin-top: 16px;
+        border-radius: 999px;
+        background: #e3e8e5;
+        overflow: hidden;
+      }
+      html[data-theme='ESCURO'] .boot-bar {
+        background: #28313c;
+      }
+      .boot-bar span {
+        display: block;
+        width: 40%;
+        height: 100%;
+        border-radius: inherit;
+        background: #047857;
+        animation: boot-slide 1.2s ease-in-out infinite;
+      }
+      html[data-theme='ESCURO'] .boot-bar span {
+        background: #34d399;
+      }
+      .boot-elapsed {
+        margin: 8px 0 0;
+        font-size: 12px;
+        color: #52606b;
+        font-variant-numeric: tabular-nums;
+      }
+      html[data-theme='ESCURO'] .boot-elapsed {
+        color: #aab6c4;
+      }
+      #boot-screen.boot-failed .boot-bar {
+        display: none;
+      }
+      #boot-retry {
+        min-height: 44px;
+        margin-top: 20px;
+        padding: 0 18px;
+        border: 0;
+        border-radius: 10px;
+        background: #047857;
+        color: #ffffff;
+        font: inherit;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      /* styles.css deixa todo button como inline-flex; isto devolve o [hidden]. */
+      #boot-retry[hidden] {
+        display: none;
+      }
+      html[data-theme='ESCURO'] #boot-retry {
+        background: #34d399;
+        color: #062b20;
+      }
+      @keyframes boot-slide {
+        0% {
+          transform: translateX(-110%);
+        }
+        100% {
+          transform: translateX(360%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-bar span {
+          width: 100%;
+          opacity: 0.6;
+          animation: none;
+        }
+        #boot-screen.boot-leaving {
+          transition: none;
+        }
+      }
+    </style>
   </head>
   <body>
     <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+    <div id="boot-screen" role="status" aria-live="polite" aria-label="Carregando o app">
+      <span class="boot-mark" aria-hidden="true">
+        <svg
+          width="26"
+          height="26"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          focusable="false"
+        >
+          <circle cx="9" cy="20" r="1.5"></circle>
+          <circle cx="18" cy="20" r="1.5"></circle>
+          <path d="M2 3h2l2.4 12.2a1.5 1.5 0 0 0 1.5 1.2h9.7a1.5 1.5 0 0 0 1.5-1.2L21 7H5.2"></path>
+        </svg>
+      </span>
+      <p class="boot-name">Smart Groceries</p>
+      <p class="boot-stage" id="boot-stage">Iniciando sessão…</p>
+      <p class="boot-hint" id="boot-hint">Preparando sua lista.</p>
+      <div class="boot-bar" aria-hidden="true"><span></span></div>
+      <p class="boot-elapsed" id="boot-elapsed" aria-hidden="true">0 s</p>
+      <button id="boot-retry" type="button" hidden>Tentar de novo</button>
+    </div>
+
     <app-root></app-root>
     <noscript>Ative o JavaScript para usar o Smart Groceries.</noscript>
   </body>

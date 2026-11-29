@@ -29,59 +29,69 @@ interface FavoriteInput {
       <p class="alert info" role="status">{{ notice() }}</p>
     }
 
-    <section class="card">
+    <section class="section">
       <h2>Novo favorito</h2>
-      <form class="grid-3" (ngSubmit)="create()" novalidate>
-        <div>
-          <label for="fav-name">Nome</label>
-          <input id="fav-name" name="name" required maxlength="120" [(ngModel)]="draft.name" />
-        </div>
-        <div>
-          <label for="fav-category">Categoria</label>
-          <select id="fav-category" name="category" [(ngModel)]="draft.category">
-            @for (category of categories; track category) {
-              <option [ngValue]="category">{{ label[category] }}</option>
-            }
-          </select>
-        </div>
-        <div>
-          <label for="fav-quantity">Quantidade</label>
+      <form (ngSubmit)="create()" novalidate>
+        <div class="quick-add">
+          <label class="sr-only" for="fav-name">Nome do favorito</label>
           <input
-            id="fav-quantity"
-            name="quantity"
-            type="number"
-            min="0.001"
-            step="0.001"
-            [(ngModel)]="draft.quantity"
+            id="fav-name"
+            name="name"
+            required
+            maxlength="120"
+            placeholder="Café, leite, sabão…"
+            [(ngModel)]="draft.name"
           />
-        </div>
-        <div>
-          <label for="fav-unit">Unidade</label>
-          <select id="fav-unit" name="unit" [(ngModel)]="draft.unit">
-            @for (unit of units; track unit) {
-              <option [ngValue]="unit">{{ unit === 'KG' ? 'kg' : 'un' }}</option>
-            }
-          </select>
-        </div>
-        <div>
-          <label for="fav-price">Preço (R$)</label>
-          <input
-            id="fav-price"
-            name="price"
-            type="number"
-            min="0"
-            step="0.01"
-            [ngModel]="draft.priceCents / 100"
-            (ngModelChange)="draft.priceCents = Math.round($event * 100)"
-          />
-        </div>
-        <div class="align-end">
           <button class="primary" type="submit" [disabled]="busy()">Adicionar</button>
         </div>
+        <details class="more">
+          <summary>Mais opções</summary>
+          <div class="grid-2">
+            <div>
+              <label for="fav-category">Categoria</label>
+              <select id="fav-category" name="category" [(ngModel)]="draft.category">
+                @for (category of categories; track category) {
+                  <option [ngValue]="category">{{ label[category] }}</option>
+                }
+              </select>
+            </div>
+            <div>
+              <label for="fav-quantity">Quantidade</label>
+              <input
+                id="fav-quantity"
+                name="quantity"
+                type="number"
+                min="0.001"
+                step="0.001"
+                [(ngModel)]="draft.quantity"
+              />
+            </div>
+            <div>
+              <label for="fav-unit">Unidade</label>
+              <select id="fav-unit" name="unit" [(ngModel)]="draft.unit">
+                @for (unit of units; track unit) {
+                  <option [ngValue]="unit">{{ unit === 'KG' ? 'kg' : 'un' }}</option>
+                }
+              </select>
+            </div>
+            <div>
+              <label for="fav-price">Preço (R$)</label>
+              <input
+                id="fav-price"
+                name="price"
+                type="number"
+                min="0"
+                step="0.01"
+                [ngModel]="draft.priceCents / 100"
+                (ngModelChange)="draft.priceCents = Math.round($event * 100)"
+              />
+            </div>
+          </div>
+        </details>
       </form>
     </section>
 
-    <section class="card">
+    <section class="section">
       @if (loading()) {
         <p class="muted" role="status">Carregando…</p>
       } @else if (favorites().length === 0) {

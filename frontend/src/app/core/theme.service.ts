@@ -1,13 +1,18 @@
 import { Injectable, effect, inject, signal } from '@angular/core';
 import { SessionService } from './session.service';
-import { Theme } from './models';
+import { Theme, VISIBLE_THEMES } from './models';
 
 const KEY = 'smart-groceries-theme';
+
+/** Perfis antigos podem ter um tema que a interface não oferece mais. */
+export function normalizeTheme(theme: Theme | null | undefined): Theme {
+  return theme && VISIBLE_THEMES.includes(theme) ? theme : 'VERDE';
+}
 
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   private readonly session = inject(SessionService);
-  readonly current = signal<Theme>((localStorage.getItem(KEY) as Theme) ?? 'VERDE');
+  readonly current = signal<Theme>(normalizeTheme(localStorage.getItem(KEY) as Theme | null));
 
   constructor() {
     effect(() => {
@@ -21,9 +26,10 @@ export class ThemeService {
   }
 
   apply(theme: Theme): void {
-    this.current.set(theme);
-    localStorage.setItem(KEY, theme);
-    document.documentElement.dataset['theme'] = theme;
+    const visible = normalizeTheme(theme);
+    this.current.set(visible);
+    localStorage.setItem(KEY, visible);
+    document.documentElement.dataset['theme'] = visible;
   }
 
   async choose(theme: Theme): Promise<void> {

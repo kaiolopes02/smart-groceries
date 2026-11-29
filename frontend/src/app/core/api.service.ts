@@ -35,6 +35,9 @@ export class ApiService {
   /** Verdadeiro enquanto o primeiro acesso espera o servidor sair do repouso. */
   readonly waking = signal(false);
 
+  /** Requisições em voo; a tela de carregamento espera zerar antes de sair. */
+  readonly pending = signal(0);
+
   async get<T>(path: string): Promise<T> {
     return this.request<T>('GET', path);
   }
@@ -70,21 +73,26 @@ export class ApiService {
     const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
     // Só GET repete: um 504 em escrita pode ter chegado ao servidor e duplicaria o dado.
     const delays = method === 'GET' ? COLD_START_DELAYS : [];
-    for (let attempt = 0; ; attempt++) {
-      try {
-        const result = await firstValueFrom(
-          this.http.request<T>(method, `${environment.apiBase}${path}`, { body, headers }),
-        );
-        this.waking.set(false);
-        return result;
-      } catch (error) {
-        if (attempt >= delays.length || !this.isColdStart(error)) {
+    this.pending.update((count) => count + 1);
+    try {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const result = await firstValueFrom(
+            this.http.request<T>(method, `${environment.apiBase}${path}`, { body, headers }),
+          );
           this.waking.set(false);
-          throw error;
+          return result;
+        } catch (error) {
+          if (attempt >= delays.length || !this.isColdStart(error)) {
+            this.waking.set(false);
+            throw error;
+          }
+          this.waking.set(true);
+          await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
         }
-        this.waking.set(true);
-        await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
       }
+    } finally {
+      this.pending.update((count) => count - 1);
     }
   }
 

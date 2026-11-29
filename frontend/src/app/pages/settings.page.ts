@@ -2,7 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiError } from '../core/api.service';
-import { THEMES, Theme } from '../core/models';
+import { VISIBLE_THEMES, Theme } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { ThemeService } from '../core/theme.service';
 
@@ -31,7 +31,7 @@ const THEME_LABEL: Record<Theme, string> = {
       <p class="alert info" role="status">{{ notice() }}</p>
     }
 
-    <section class="card stack">
+    <section class="section stack">
       <h2>Perfil</h2>
       <div class="field">
         <label for="display-name">Como você quer ser chamado</label>
@@ -51,7 +51,7 @@ const THEME_LABEL: Record<Theme, string> = {
       </div>
     </section>
 
-    <section class="card">
+    <section class="section">
       <h2>Tema</h2>
       <div class="chips" role="group" aria-label="Escolher tema">
         @for (theme of themes; track theme) {
@@ -67,18 +67,18 @@ const THEME_LABEL: Record<Theme, string> = {
       </div>
     </section>
 
-    <section class="card stack">
+    <section class="section stack">
       <h2>Sessão</h2>
       <p class="small">
         Você usa o app em uma sessão anônima neste navegador. Não pedimos e-mail nem senha.
       </p>
       <p class="small muted">
-        Limpar os dados do navegador apaga a sessão e a lista. Baixe seus dados antes, na página
-        de privacidade.
+        Limpar os dados do navegador apaga a sessão e a lista. Baixe seus dados antes, na página de
+        privacidade.
       </p>
     </section>
 
-    <section class="card stack">
+    <section class="section stack">
       <h2>Termos e privacidade</h2>
       <p class="small">
         Leia os termos de uso e a política de privacidade. Seus dados, consentimentos e opções de
@@ -95,7 +95,7 @@ export class SettingsPage {
   private readonly session = inject(SessionService);
   private readonly theme = inject(ThemeService);
 
-  protected readonly themes = THEMES;
+  protected readonly themes = VISIBLE_THEMES;
   protected readonly labels = THEME_LABEL;
   protected readonly displayName = signal(this.session.profile()?.displayName ?? '');
   protected readonly busy = signal(false);

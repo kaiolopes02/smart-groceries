@@ -9,8 +9,8 @@ import { CATEGORY_LABEL, Purchase } from '../core/models';
   template: `
     <h1>Histórico</h1>
     <p class="muted">
-      As compras finalizadas ficam aqui por 12 meses e depois são removidas automaticamente. A
-      lista mostra as 50 mais recentes.
+      As compras finalizadas ficam aqui por 12 meses e depois são removidas automaticamente. A lista
+      mostra as 50 mais recentes.
     </p>
 
     @if (error()) {
@@ -23,7 +23,7 @@ import { CATEGORY_LABEL, Purchase } from '../core/models';
       <p class="muted">Nenhuma compra registrada ainda.</p>
     } @else {
       @for (purchase of purchases(); track purchase.id) {
-        <section class="card">
+        <section class="section">
           <div class="row">
             <div class="grow">
               <h2 class="flush">{{ brl(purchase.totalCents) }}</h2>

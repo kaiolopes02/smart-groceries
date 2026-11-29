@@ -2,6 +2,7 @@ import { Component, computed, effect, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ApiService } from './core/api.service';
 import { AuthService } from './core/auth.service';
+import { BootScreenService } from './core/boot-screen.service';
 import { RealtimeService } from './core/realtime.service';
 import { SessionService } from './core/session.service';
 import { ThemeService } from './core/theme.service';
@@ -30,6 +31,7 @@ export class App {
   }
 
   constructor() {
+    inject(BootScreenService).start();
     effect(() => {
       // Só abre o SSE quando há usuário e família; fecha ao sair.
       if (this.signedIn() && this.hasHousehold()) {
