@@ -19,11 +19,15 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
 public class HouseholdService {
+
+  private static final Logger log = LoggerFactory.getLogger(HouseholdService.class);
 
   public static final String OWNER = "OWNER";
   public static final String MEMBER = "MEMBER";
@@ -167,9 +171,20 @@ public class HouseholdService {
   }
 
   public Map<String, Object> acceptInvite(String uid, String token) {
+    return acceptInvite(uid, token, false);
+  }
+
+  /** Valida o convite e troca de família na mesma transação. */
+  public Map<String, Object> switchInvite(String uid, String token) {
+    return acceptInvite(uid, token, true);
+  }
+
+  private Map<String, Object> acceptInvite(String uid, String token, boolean switchFamily) {
     String hash = hash(validToken(token));
     Instant now = Instant.now();
-    String[] hid = new String[1];
+    String[] joinedHid = new String[1];
+    String[] leftHid = new String[1];
+    boolean[] leftSoloOwner = new boolean[1];
     Store.awaitValue(
         store
             .db()
@@ -188,22 +203,46 @@ public class HouseholdService {
                   DocumentSnapshot user = Store.txGet(tx, store.user(uid));
                   String currentHid = Store.str(user, "householdId");
                   String targetHid = Store.str(invite, "householdId");
-                  if (targetHid != null && targetHid.equals(currentHid)) {
+                  if (targetHid == null
+                      || !Store.txGet(tx, store.household(targetHid)).exists()) {
+                    throw ApiException.notFound("Convite inválido ou expirado.");
+                  }
+                  if (targetHid.equals(currentHid)) {
                     throw ApiException.conflict(
                         "already_member", "Você já está nesta família.");
                   }
-                  if (currentHid != null) {
-                    throw ApiException.conflict(
-                        "already_has_household",
-                        "Saia da família atual antes de entrar em outra.");
+                  if (currentHid != null && !currentHid.isBlank()) {
+                    if (!switchFamily) {
+                      throw ApiException.conflict(
+                          "already_has_household",
+                          "Saia da família atual antes de entrar em outra.");
+                    }
+                    DocumentSnapshot member = Store.txGet(tx, store.member(currentHid, uid));
+                    if (member.exists()) {
+                      if (OWNER.equals(Store.str(member, "role"))) {
+                        int members =
+                            Store.txQuery(
+                                    tx, store.household(currentHid).collection("members"))
+                                .getDocuments()
+                                .size();
+                        if (members > 1) {
+                          throw ApiException.conflict(
+                              "transfer_required",
+                              "Transfira a propriedade antes de sair da família.");
+                        }
+                        leftSoloOwner[0] = true;
+                      }
+                      tx.delete(store.member(currentHid, uid));
+                    }
+                    leftHid[0] = currentHid;
                   }
-                  hid[0] = targetHid;
+                  joinedHid[0] = targetHid;
                   tx.set(
-                      store.member(hid[0], uid),
+                      store.member(targetHid, uid),
                       Store.map("role", MEMBER, "joinedAt", Store.ts(now)));
                   tx.set(
                       store.user(uid),
-                      Store.map("householdId", hid[0]),
+                      Store.map("householdId", targetHid),
                       com.google.cloud.firestore.SetOptions.merge());
                   long nextUses = uses + 1;
                   if (nextUses >= maxUses) {
@@ -213,7 +252,27 @@ public class HouseholdService {
                   }
                   return null;
                 }));
-    audit.log("invite_accepted", uid, "household:" + hid[0], "ok");
+
+    if (leftSoloOwner[0]) {
+      // A troca já foi confirmada. Apaga a família antiga depois, sem desfazer a entrada.
+      try {
+        if (members(leftHid[0]).isEmpty()) {
+          deleteHouseholdTree(leftHid[0]);
+          audit.log("household_deleted", uid, "household:" + leftHid[0], "ok");
+        } else {
+          log.warn("household_delete_skipped hid={}", leftHid[0]);
+          audit.log("household_delete_skipped", uid, "household:" + leftHid[0], "skipped");
+        }
+      } catch (RuntimeException e) {
+        log.warn("household_delete_failed hid={}", leftHid[0], e);
+        audit.log("household_delete_failed", uid, "household:" + leftHid[0], "failed");
+      }
+    }
+    audit.log(
+        "invite_accepted",
+        uid,
+        "household:" + joinedHid[0],
+        leftHid[0] == null ? "ok" : "switched");
     return current(uid);
   }
 
@@ -296,6 +355,15 @@ public class HouseholdService {
         Store.awaitValue(batch.commit());
       }
     }
+    // Convite de família apagada não pode recriar a família.
+    List<QueryDocumentSnapshot> invites =
+        Store.awaitValue(store.db().collection("invites").whereEqualTo("householdId", hid).get())
+            .getDocuments();
+    for (int i = 0; i < invites.size(); i += 400) {
+      WriteBatch batch = store.db().batch();
+      invites.subList(i, Math.min(i + 400, invites.size())).forEach(doc -> batch.delete(doc.getReference()));
+      Store.awaitValue(batch.commit());
+    }
     Store.awaitValue(store.household(hid).delete());
   }
 
@@ -312,6 +380,9 @@ public class HouseholdService {
       throw ApiException.notFound("Convite inválido ou expirado.");
     }
     DocumentSnapshot hh = Store.await(store.household(Store.str(invite, "householdId")).get());
+    if (!hh.exists()) {
+      throw ApiException.notFound("Convite inválido ou expirado.");
+    }
     return Store.map(
         "householdId", Store.str(invite, "householdId"),
         "householdName", Store.str(hh, "name"),

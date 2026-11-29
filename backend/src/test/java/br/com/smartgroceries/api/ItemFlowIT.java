@@ -169,6 +169,120 @@ class ItemFlowIT extends ApiIT {
   }
 
   @Test
+  void renamingFavoriteMovesNameIndex() throws Exception {
+    String uid = newUid();
+    createHousehold(uid, "Casa");
+
+    JsonNode favorite =
+        body(
+            mvc.perform(
+                    post("/api/favorites")
+                        .header("Authorization", bearer(uid))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                            "{\"name\":\"Leite\",\"category\":\"ALIMENTOS\",\"quantity\":2,\"unit\":\"UN\",\"priceCents\":599}"))
+                .andExpect(status().isOk())
+                .andReturn());
+    String favoriteId = favorite.get("id").asText();
+    mvc.perform(
+            post("/api/favorites/" + favoriteId + "/add-to-list")
+                .header("Authorization", bearer(uid)))
+        .andExpect(status().isOk());
+
+    mvc.perform(
+            patch("/api/favorites/" + favoriteId)
+                .header("Authorization", bearer(uid))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"name\":\"Leite desnatado\",\"category\":\"ALIMENTOS\",\"quantity\":3,\"unit\":\"UN\",\"priceCents\":649}"))
+        .andExpect(status().isOk());
+
+    // O nome novo agora pertence ao item ligado.
+    mvc.perform(
+            post("/api/items")
+                .header("Authorization", bearer(uid))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"name\":\"Leite desnatado\",\"category\":\"ALIMENTOS\",\"quantity\":1,\"unit\":\"UN\"}"))
+        .andExpect(status().isConflict());
+
+    // O nome antigo foi liberado pelo índice.
+    mvc.perform(
+            post("/api/items")
+                .header("Authorization", bearer(uid))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"name\":\"Leite\",\"category\":\"ALIMENTOS\",\"quantity\":1,\"unit\":\"UN\"}"))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void editingFavoriteDetachesExtraLinkedItems() throws Exception {
+    String uid = newUid();
+    createHousehold(uid, "Casa");
+
+    JsonNode favorite =
+        body(
+            mvc.perform(
+                    post("/api/favorites")
+                        .header("Authorization", bearer(uid))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                            "{\"name\":\"Leite\",\"category\":\"ALIMENTOS\",\"quantity\":2,\"unit\":\"UN\",\"priceCents\":599}"))
+                .andExpect(status().isOk())
+                .andReturn());
+    String favoriteId = favorite.get("id").asText();
+
+    JsonNode first =
+        body(
+            mvc.perform(
+                    post("/api/favorites/" + favoriteId + "/add-to-list")
+                        .header("Authorization", bearer(uid)))
+                .andExpect(status().isOk())
+                .andReturn());
+    mvc.perform(
+            patch("/api/items/" + first.get("id").asText())
+                .header("Authorization", bearer(uid))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"name\":\"Leite A\",\"category\":\"ALIMENTOS\",\"quantity\":2,\"unit\":\"UN\",\"priceCents\":599,\"version\":0}"))
+        .andExpect(status().isOk());
+
+    // O nome antigo ficou livre: o mesmo favorito cria um segundo item ligado.
+    mvc.perform(
+            post("/api/favorites/" + favoriteId + "/add-to-list")
+                .header("Authorization", bearer(uid)))
+        .andExpect(status().isOk());
+
+    mvc.perform(
+            patch("/api/favorites/" + favoriteId)
+                .header("Authorization", bearer(uid))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"name\":\"Leite A\",\"category\":\"ALIMENTOS\",\"quantity\":3,\"unit\":\"UN\",\"priceCents\":649}"))
+        .andExpect(status().isOk());
+
+    JsonNode items =
+        body(mvc.perform(get("/api/items").header("Authorization", bearer(uid))).andReturn())
+            .get("items");
+    assertThat(items).hasSize(2);
+    JsonNode detached = null;
+    JsonNode linked = null;
+    for (JsonNode item : items) {
+      if ("Leite A".equals(item.get("name").asText())) {
+        linked = item;
+      } else if ("Leite".equals(item.get("name").asText())) {
+        detached = item;
+      }
+    }
+    assertThat(detached).isNotNull();
+    assertThat(detached.get("favoriteId").isNull()).isTrue();
+    assertThat(linked).isNotNull();
+    assertThat(linked.get("favoriteId").asText()).isEqualTo(favoriteId);
+    assertThat(linked.get("quantityMilli").asLong()).isEqualTo(3000);
+  }
+
+  @Test
   void clientRequestIdMakesCreateIdempotent() throws Exception {
     String uid = newUid();
     createHousehold(uid, "Casa");

@@ -11,10 +11,10 @@ banco: o backend é o único ponto de autorização.
 - Marcação de comprado independente da inclusão no total.
 - Totais calculados em centavos, sem ponto flutuante.
 - Favoritos que sincronizam com os itens ligados a eles.
-- Histórico de compras finalizadas, retido por 12 meses.
+- Histórico das 50 compras finalizadas mais recentes, retido por 12 meses.
 - Convites por link, com validade de 24 horas e até 5 usos.
 - Tempo real por SSE, com reconexão e sondagem de segurança.
-- PWA instalável, com fila offline em IndexedDB.
+- PWA instalável, com retrato da lista em IndexedDB para consulta offline.
 - Nove temas, contraste WCAG 2.2 AA, navegação por teclado.
 - Direitos LGPD: acesso, portabilidade, consentimento, revogação e eliminação.
 
@@ -135,7 +135,7 @@ Authentication → Começar** e habilite o método **Anônimo**. Sem isso, o log
 ## Segurança e privacidade
 
 - Autenticação stateless por Bearer ID token do Firebase, com verificação de revogação.
-- Escrita exige e-mail verificado.
+- Trava de e-mail verificado disponível por `APP_REQUIRE_EMAIL_VERIFIED` (desligada por padrão).
 - Cabeçalhos CSP, HSTS, X-Content-Type-Options, Referrer-Policy e Permissions-Policy.
 - Limite de requisições por minuto, por usuário e por tipo de rota.
 - Erros no formato Problem Details (RFC 9457), sem vazamento de detalhe interno.

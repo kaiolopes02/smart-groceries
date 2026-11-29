@@ -12,7 +12,6 @@ import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Query;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
-import com.google.cloud.firestore.WriteBatch;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -38,13 +37,18 @@ public class PurchaseService {
       ItemService items,
       EventBus events,
       AuditService audit,
-      @Value("${app.limits.retention-months}") int retentionMonths) {
+      @Value("${app.limits.retention-months}") int retentionMonths,
+      @Value("${app.limits.max-items}") int maxItems) {
     this.store = store;
     this.household = household;
     this.items = items;
     this.events = events;
     this.audit = audit;
     this.retentionMonths = retentionMonths;
+    if (maxItems > 249) {
+      throw new IllegalStateException(
+          "app.limits.max-items acima de 249 estoura o limite de 500 escritas da transação.");
+    }
   }
 
   public List<Map<String, Object>> list(String uid) {
@@ -66,46 +70,62 @@ public class PurchaseService {
   public Map<String, Object> finish(String uid) {
     Membership membership = household.requireMember(uid);
     String hid = membership.householdId();
-    List<Item> current = items.loadItems(hid);
-    if (current.isEmpty()) {
-      throw ApiException.conflict("empty_list", "A lista está vazia.");
-    }
-    long totalCents = current.stream().filter(Item::includedInTotal).mapToLong(Item::subtotalCents).sum();
     Instant now = Instant.now();
     DocumentReference purchase = store.purchases(hid).document();
-    List<Map<String, Object>> snapshot = new ArrayList<>();
-    for (Item item : current) {
-      snapshot.add(
-          Store.map(
-              "name", item.name(),
-              "category", item.category(),
-              "quantityMilli", item.quantityMilli(),
-              "unit", item.unit(),
-              "priceCents", item.priceCents(),
-              "subtotalCents", item.subtotalCents(),
-              "bought", item.bought(),
-              "includedInTotal", item.includedInTotal()));
-    }
 
-    List<QueryDocumentSnapshot> itemDocs =
-        Store.awaitValue(store.items(hid).get()).getDocuments();
-    List<QueryDocumentSnapshot> nameDocs =
-        Store.awaitValue(store.household(hid).collection("names").get()).getDocuments();
+    Store.awaitValue(
+        store
+            .db()
+            .runTransaction(
+                tx -> {
+                  List<QueryDocumentSnapshot> itemDocs =
+                      Store.txQuery(tx, store.items(hid)).getDocuments();
+                  if (itemDocs.isEmpty()) {
+                    throw ApiException.conflict("empty_list", "A lista está vazia.");
+                  }
+                  List<QueryDocumentSnapshot> nameDocs =
+                      Store.txQuery(tx, store.household(hid).collection("names")).getDocuments();
+                  if (itemDocs.size() + nameDocs.size() + 1 > 500) {
+                    throw ApiException.conflict(
+                        "list_too_large", "A lista tem itens demais para finalizar.");
+                  }
+                  List<Item> current = itemDocs.stream().map(items::toItem).toList();
+                  long totalCents =
+                      current.stream()
+                          .filter(Item::includedInTotal)
+                          .mapToLong(Item::subtotalCents)
+                          .sum();
+                  List<Map<String, Object>> snapshot = new ArrayList<>();
+                  for (Item item : current) {
+                    snapshot.add(
+                        Store.map(
+                            "name", item.name(),
+                            "category", item.category(),
+                            "quantityMilli", item.quantityMilli(),
+                            "unit", item.unit(),
+                            "priceCents", item.priceCents(),
+                            "subtotalCents", item.subtotalCents(),
+                            "bought", item.bought(),
+                            "includedInTotal", item.includedInTotal()));
+                  }
 
-    WriteBatch batch = store.db().batch();
-    batch.set(
-        purchase,
-        Store.map(
-            "createdAt", Store.ts(now),
-            "totalCents", totalCents,
-            "itemCount", current.size(),
-            "boughtCount", current.stream().filter(Item::bought).count(),
-            "items", snapshot,
-            "finishedBy", uid,
-            "expiresAt", Store.ts(now.plus(retentionMonths * 30L, ChronoUnit.DAYS))));
-    itemDocs.forEach(doc -> batch.delete(doc.getReference()));
-    nameDocs.forEach(doc -> batch.delete(doc.getReference()));
-    Store.awaitValue(batch.commit());
+                  tx.set(
+                      purchase,
+                      Store.map(
+                          "createdAt", Store.ts(now),
+                          "totalCents", totalCents,
+                          "itemCount", current.size(),
+                          "boughtCount", current.stream().filter(Item::bought).count(),
+                          "items", snapshot,
+                          "finishedBy", uid,
+                          "expiresAt", Store.ts(now.plus(retentionMonths * 30L, ChronoUnit.DAYS))));
+                  // A transação grava compra e limpeza juntas: item novo não some sem histórico.
+                  // shortcut: 1 compra + 2 * max-items exclusões; mantenha max-items <= 249.
+                  itemDocs.forEach(doc -> tx.delete(doc.getReference()));
+                  nameDocs.forEach(doc -> tx.delete(doc.getReference()));
+                  return null;
+                }),
+            60);
 
     audit.log("purchase_finished", uid, "purchase:" + purchase.getId(), "ok");
     events.publish(hid, "purchase_finished");

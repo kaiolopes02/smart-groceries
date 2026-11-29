@@ -13,7 +13,6 @@ import br.com.smartgroceries.web.ApiException;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
-import com.google.cloud.firestore.WriteBatch;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -85,7 +84,10 @@ public class FavoriteService {
           "favorites_full", "Limite de " + maxFavorites + " favoritos atingido.");
     }
     DocumentReference ref = store.favorites(hid).document();
-    Store.awaitValue(ref.set(data(name, nameKey, input, Instant.now())));
+    Instant now = Instant.now();
+    Map<String, Object> data = data(name, nameKey, input, ItemService.toMilli(input.quantity()), now);
+    data.put("createdAt", Store.ts(now));
+    Store.awaitValue(ref.set(data));
     events.publish(hid, "favorite_created");
     return view(Store.await(ref.get()));
   }
@@ -94,34 +96,92 @@ public class FavoriteService {
     Membership membership = household.requireMember(uid);
     String hid = membership.householdId();
     DocumentReference ref = store.favorites(hid).document(id);
-    if (!Store.await(ref.get()).exists()) {
-      throw ApiException.notFound("Favorito não encontrado.");
-    }
     String name = ItemService.validName(input.name());
     String nameKey = Text.key(name);
-    Store.awaitValue(ref.set(data(name, nameKey, input, Instant.now()), com.google.cloud.firestore.SetOptions.merge()));
+    long quantityMilli = ItemService.toMilli(input.quantity());
+    Instant now = Instant.now();
 
-    // O favorito tem id estável: os itens ligados a ele acompanham a edição.
-    List<QueryDocumentSnapshot> linked =
-        Store.awaitValue(store.items(hid).whereEqualTo("favoriteId", id).get()).getDocuments();
-    for (int i = 0; i < linked.size(); i += 400) {
-      WriteBatch batch = store.db().batch();
-      for (QueryDocumentSnapshot doc : linked.subList(i, Math.min(i + 400, linked.size()))) {
-        batch.update(
-            doc.getReference(),
-            Store.map(
-                "name", name,
-                "nameKey", nameKey,
-                "category", input.category().name(),
-                "quantityMilli", ItemService.toMilli(input.quantity()),
-                "unit", input.unit().name(),
-                "priceCents", input.priceCents() == null ? 0L : input.priceCents(),
-                "version", Store.lng(doc, "version", 0) + 1,
-                "updatedAt", Store.ts(Instant.now()),
-                "updatedBy", uid));
-      }
-      Store.awaitValue(batch.commit());
-    }
+    Store.awaitValue(
+        store
+            .db()
+            .runTransaction(
+                tx -> {
+                  DocumentSnapshot favorite = Store.txGet(tx, ref);
+                  if (!favorite.exists()) {
+                    throw ApiException.notFound("Favorito não encontrado.");
+                  }
+                  if (!nameKey.equals(Store.str(favorite, "nameKey"))) {
+                    List<QueryDocumentSnapshot> sameName =
+                        Store.txQuery(
+                                tx,
+                                store.favorites(hid).whereEqualTo("nameKey", nameKey).limit(2))
+                            .getDocuments();
+                    if (sameName.stream().anyMatch(doc -> !doc.getId().equals(id))) {
+                      throw ApiException.conflict("duplicate_favorite", "Favorito já existe.");
+                    }
+                  }
+
+                  // O favorito tem id estável: o item ligado acompanha a edição.
+                  List<QueryDocumentSnapshot> linked =
+                      Store.txQuery(tx, store.items(hid).whereEqualTo("favoriteId", id))
+                          .getDocuments();
+                  String favoriteKey = Store.str(favorite, "nameKey");
+                  QueryDocumentSnapshot target =
+                      linked.stream()
+                          .filter(doc -> nameKey.equals(Store.str(doc, "nameKey")))
+                          .findFirst()
+                          .or(
+                              () ->
+                                  linked.stream()
+                                      .filter(
+                                          doc ->
+                                              favoriteKey != null
+                                                  && favoriteKey.equals(
+                                                      Store.str(doc, "nameKey")))
+                                      .findFirst())
+                          .orElse(linked.isEmpty() ? null : linked.get(0));
+
+                  DocumentReference index = store.nameIndex(hid, nameKey);
+                  DocumentSnapshot indexDoc = Store.txGet(tx, index);
+                  if (indexDoc.exists()
+                      && (target == null
+                          || !target.getId().equals(Store.str(indexDoc, "itemId")))) {
+                    throw ApiException.conflict(
+                        "duplicate_name", "Já existe um item com esse nome na lista.");
+                  }
+
+                  // Vários itens ligados não podem receber o mesmo nome: mantém o principal.
+                  for (QueryDocumentSnapshot doc : linked) {
+                    if (target == null || !doc.getId().equals(target.getId())) {
+                      tx.update(doc.getReference(), "favoriteId", null);
+                    }
+                  }
+                  tx.set(
+                      ref,
+                      data(name, nameKey, input, quantityMilli, now),
+                      com.google.cloud.firestore.SetOptions.merge());
+                  if (target != null) {
+                    String oldKey = Store.str(target, "nameKey");
+                    if (oldKey != null && !oldKey.equals(nameKey)) {
+                      tx.delete(store.nameIndex(hid, oldKey));
+                    }
+                    tx.update(
+                        target.getReference(),
+                        Store.map(
+                            "name", name,
+                            "nameKey", nameKey,
+                            "category", input.category().name(),
+                            "quantityMilli", quantityMilli,
+                            "unit", input.unit().name(),
+                            "priceCents", input.priceCents() == null ? 0L : input.priceCents(),
+                            "version", Store.lng(target, "version", 0) + 1,
+                            "updatedAt", Store.ts(now),
+                            "updatedBy", uid));
+                    tx.set(index, Store.map("itemId", target.getId(), "name", name));
+                  }
+                  return null;
+                }));
+
     events.publish(hid, "favorite_updated");
     return view(Store.await(ref.get()));
   }
@@ -163,15 +223,15 @@ public class FavoriteService {
     return items.create(uid, input, id);
   }
 
-  private Map<String, Object> data(String name, String nameKey, Input input, Instant now) {
+  private Map<String, Object> data(
+      String name, String nameKey, Input input, long quantityMilli, Instant now) {
     return Store.map(
         "name", name,
         "nameKey", nameKey,
         "category", input.category().name(),
-        "quantityMilli", ItemService.toMilli(input.quantity()),
+        "quantityMilli", quantityMilli,
         "unit", input.unit().name(),
         "priceCents", input.priceCents() == null ? 0L : input.priceCents(),
-        "createdAt", Store.ts(now),
         "updatedAt", Store.ts(now));
   }
 

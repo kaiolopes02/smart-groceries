@@ -96,10 +96,8 @@ export class InvitePage implements OnInit {
     this.busy.set(true);
     this.error.set('');
     try {
-      if (this.currentHousehold()) {
-        await this.api.post('/api/households/current/leave');
-      }
-      await this.api.post(`/api/invites/${encodeURIComponent(this.token())}/accept`);
+      const path = this.currentHousehold() ? 'switch' : 'accept';
+      await this.api.post(`/api/invites/${encodeURIComponent(this.token())}/${path}`);
       await this.session.load();
       await this.router.navigate(['/lista']);
     } catch (error) {

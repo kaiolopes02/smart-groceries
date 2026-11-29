@@ -2,6 +2,7 @@ package br.com.smartgroceries.api;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.cloud.firestore.Firestore;
 import java.util.UUID;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -25,6 +26,7 @@ abstract class ApiIT {
 
   @Autowired protected MockMvc mvc;
   @Autowired protected ObjectMapper json;
+  @Autowired protected Firestore firestore;
 
   protected String newUid() {
     return "u-" + UUID.randomUUID();

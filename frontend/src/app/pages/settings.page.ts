@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { ApiError } from '../core/api.service';
 import { THEMES, Theme } from '../core/models';
 import { SessionService } from '../core/session.service';
@@ -19,7 +20,7 @@ const THEME_LABEL: Record<Theme, string> = {
 
 @Component({
   selector: 'app-settings',
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   template: `
     <h1>Configurações</h1>
 
@@ -78,11 +79,15 @@ const THEME_LABEL: Record<Theme, string> = {
     </section>
 
     <section class="card stack">
-      <h2>Privacidade</h2>
+      <h2>Termos e privacidade</h2>
       <p class="small">
-        Veja seus dados, os consentimentos e as opções de exclusão na página de privacidade.
+        Leia os termos de uso e a política de privacidade. Seus dados, consentimentos e opções de
+        exclusão ficam na página de privacidade.
       </p>
-      <a class="button" href="/privacidade">Abrir privacidade</a>
+      <div class="row">
+        <a class="button" routerLink="/termos">Termos de uso</a>
+        <a class="button" routerLink="/privacidade">Política de privacidade</a>
+      </div>
     </section>
   `,
 })

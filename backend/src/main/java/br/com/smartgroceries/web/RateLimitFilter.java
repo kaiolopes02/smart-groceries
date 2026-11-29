@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -39,6 +40,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
   }
 
   @Override
+  protected boolean shouldNotFilter(HttpServletRequest request) {
+    String uri = request.getRequestURI();
+    // Assets estáticos não levam token. Health fica fora para o provedor não reiniciar o app.
+    return !uri.startsWith("/api/") || uri.equals("/api/health");
+  }
+
+  @Override
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
@@ -53,25 +61,50 @@ public class RateLimitFilter extends OncePerRequestFilter {
       bucket = "invite";
     }
 
-    String identity = identity();
-    String key = bucket + ":" + identity;
-    Deque<Long> window = hits.computeIfAbsent(key, k -> new ArrayDeque<>());
+    String key = bucket + ":" + identity();
     long now = System.currentTimeMillis();
-    synchronized (window) {
-      while (!window.isEmpty() && now - window.peekFirst() > WINDOW_MS) {
-        window.pollFirst();
-      }
-      if (window.size() >= limit) {
-        long retry = Math.max(1, (WINDOW_MS - (now - window.peekFirst())) / 1000);
-        response.setStatus(429);
-        response.setHeader("Retry-After", String.valueOf(retry));
-        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-        response.getWriter().write("{\"title\":\"rate_limited\",\"status\":429}");
-        return;
-      }
-      window.addLast(now);
+    int maxHits = limit;
+    boolean[] limited = new boolean[1];
+    long[] retryAfter = new long[1];
+    hits.compute(
+        key,
+        (k, current) -> {
+          Deque<Long> window = current == null ? new ArrayDeque<>() : current;
+          while (!window.isEmpty() && now - window.peekFirst() > WINDOW_MS) {
+            window.pollFirst();
+          }
+          if (window.size() >= maxHits) {
+            limited[0] = true;
+            retryAfter[0] = Math.max(1, (WINDOW_MS - (now - window.peekFirst())) / 1000);
+            return window;
+          }
+          window.addLast(now);
+          return window;
+        });
+    if (limited[0]) {
+      response.setStatus(429);
+      response.setHeader("Retry-After", String.valueOf(retryAfter[0]));
+      response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+      response.getWriter().write("{\"title\":\"rate_limited\",\"status\":429}");
+      return;
     }
     chain.doFilter(request, response);
+  }
+
+  /** Remove janelas vencidas: sessões anônimas criam chaves sem limite. */
+  @Scheduled(fixedRate = 60_000)
+  public void evictStale() {
+    long now = System.currentTimeMillis();
+    for (String key : hits.keySet()) {
+      hits.computeIfPresent(
+          key,
+          (k, window) -> {
+            while (!window.isEmpty() && now - window.peekFirst() > WINDOW_MS) {
+              window.pollFirst();
+            }
+            return window.isEmpty() ? null : window;
+          });
+    }
   }
 
   private String identity() {
@@ -79,6 +112,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     if (authentication != null && authentication.getPrincipal() instanceof AppUser user) {
       return user.uid();
     }
+    // Sem token, o único endpoint público é /api/health, que não passa por aqui.
     return "anonymous";
   }
 }

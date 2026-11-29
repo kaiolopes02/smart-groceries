@@ -59,6 +59,11 @@ public class HouseholdController {
     return service.inviteInfo(token);
   }
 
+  @PostMapping("/invites/{token}/switch")
+  public Map<String, Object> switchInvite(@PathVariable String token) {
+    return service.switchInvite(AuthFilter.currentForWrite().uid(), token);
+  }
+
   @DeleteMapping("/households/current/members/{uid}")
   public void removeMember(@PathVariable String uid) {
     service.removeMember(AuthFilter.currentForWrite().uid(), uid);

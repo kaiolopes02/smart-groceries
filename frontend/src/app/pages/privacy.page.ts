@@ -14,29 +14,40 @@ import { SessionService } from '../core/session.service';
     <h1>Privacidade e seus dados</h1>
 
     <section class="card stack legal">
+      <h2>Política de privacidade</h2>
+      <p class="small muted">Versão 1.1 · vigente desde 29 de novembro de 2026.</p>
+
       <h2>O que guardamos</h2>
       <ul>
-        <li>Identificador da sua conta (uid) e, se você informar, um apelido.</li>
+        <li>Identificador da sessão (uid) e, se você informar, um apelido.</li>
         <li>Sua família, os membros, a lista de compras, os favoritos e o histórico.</li>
         <li>Registros de consentimento, com data e versão do texto aceito.</li>
         <li>Registros de auditoria pseudonimizados, sem e-mail e sem nome.</li>
       </ul>
       <p>
-        Não guardamos seu e-mail nem seu nome completo no banco de dados da aplicação. O
-        e-mail fica apenas no Firebase Authentication, usado para login.
+        A sessão é anônima. Não guardamos e-mail, senha nem nome completo. O Firebase
+        Authentication mantém apenas o identificador da sessão no navegador.
       </p>
       <p>
-        Os dados ficam em <strong>southamerica-east1 (São Paulo)</strong>. Provedores de
-        infraestrutura podem processar dados fora do Brasil apenas para operar o serviço,
-        conforme a política de privacidade.
+        Os dados da família são compartilhados com os membros dela. Os dados ficam no Firestore em
+        <strong>southamerica-east1 (São Paulo)</strong>. Provedores de infraestrutura, como Render e
+        Google, podem processar dados fora do Brasil apenas para operar o serviço.
       </p>
       <p>
         A base legal é a execução do contrato (art. 7º, V, LGPD) para os dados necessários ao
         serviço, e o consentimento para comunicações opcionais.
       </p>
       <p>
+        O histórico de compras e a auditoria ficam por cerca de 12 meses. Convites expirados são
+        removidos automaticamente pelo TTL do Firestore.
+      </p>
+      <p>
         Você pode pedir acesso, correção, portabilidade e eliminação a qualquer momento nesta
-        página. O encarregado de dados responde pelo e-mail indicado na política.
+        página. Dúvidas e pedidos devem ser dirigidos ao responsável pelo projeto.
+      </p>
+      <p>
+        No navegador, guardamos a sessão do Firebase e o retrato da lista em IndexedDB, e o tema e
+        a ordenação em localStorage. Não usamos anúncios, rastreamento nem cookies de terceiros.
       </p>
     </section>
 
@@ -198,7 +209,7 @@ export class PrivacyPage {
       anchor.href = url;
       anchor.download = 'meus-dados.json';
       anchor.click();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       this.notice.set('Download iniciado.');
     } catch {
       this.error.set('Não foi possível gerar o arquivo agora.');

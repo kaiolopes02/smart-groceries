@@ -5,6 +5,8 @@ import com.google.cloud.firestore.CollectionReference;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.Query;
+import com.google.cloud.firestore.QuerySnapshot;
 import com.google.cloud.firestore.Transaction;
 import java.time.Instant;
 import java.util.HashMap;
@@ -79,8 +81,12 @@ public class Store {
   }
 
   public static <T> T awaitValue(ApiFuture<T> future) {
+    return awaitValue(future, 15);
+  }
+
+  public static <T> T awaitValue(ApiFuture<T> future, long timeoutSeconds) {
     try {
-      return future.get(15, TimeUnit.SECONDS);
+      return future.get(timeoutSeconds, TimeUnit.SECONDS);
     } catch (java.util.concurrent.ExecutionException e) {
       // Preserva ApiException lançada dentro de transações.
       RuntimeException api = unwrap(e);
@@ -109,6 +115,14 @@ public class Store {
       return tx.get(ref).get(15, TimeUnit.SECONDS);
     } catch (Exception e) {
       throw new IllegalStateException("firestore_transaction_read_failed", e);
+    }
+  }
+
+  public static QuerySnapshot txQuery(Transaction tx, Query query) {
+    try {
+      return tx.get(query).get(15, TimeUnit.SECONDS);
+    } catch (Exception e) {
+      throw new IllegalStateException("firestore_transaction_query_failed", e);
     }
   }
 

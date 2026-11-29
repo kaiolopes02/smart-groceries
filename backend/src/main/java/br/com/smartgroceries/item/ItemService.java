@@ -295,7 +295,7 @@ public class ItemService {
     return toItem(doc);
   }
 
-  Item toItem(DocumentSnapshot doc) {
+  public Item toItem(DocumentSnapshot doc) {
     return new Item(
         doc.getId(),
         Store.str(doc, "name"),

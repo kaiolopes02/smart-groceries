@@ -9,7 +9,8 @@ import { CATEGORY_LABEL, Purchase } from '../core/models';
   template: `
     <h1>Histórico</h1>
     <p class="muted">
-      As compras finalizadas ficam aqui por 12 meses e depois são removidas automaticamente.
+      As compras finalizadas ficam aqui por 12 meses e depois são removidas automaticamente. A
+      lista mostra as 50 mais recentes.
     </p>
 
     @if (error()) {

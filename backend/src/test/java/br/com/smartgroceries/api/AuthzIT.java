@@ -210,6 +210,46 @@ class AuthzIT extends ApiIT {
         .andExpect(status().isBadRequest());
   }
 
+  @Test
+  void switchingFamilyMovesUserAndDeletesTheOldOne() throws Exception {
+    String alice = newUid();
+    String oldHid = createHousehold(alice, "Casa A");
+    createItem(alice, "Arroz", 100);
+
+    String bob = newUid();
+    String newHid = createHousehold(bob, "Casa B");
+    String token = inviteToken(bob);
+
+    JsonNode joined =
+        body(
+            mvc.perform(
+                    post("/api/invites/" + token + "/switch")
+                        .header("Authorization", bearer(alice)))
+                .andExpect(status().isOk())
+                .andReturn());
+    org.assertj.core.api.Assertions.assertThat(joined.get("id").asText()).isEqualTo(newHid);
+    org.assertj.core.api.Assertions.assertThat(joined.get("name").asText())
+        .isEqualTo("Casa B");
+    org.assertj.core.api.Assertions.assertThat(joined.get("role").asText()).isEqualTo("MEMBER");
+    org.assertj.core.api.Assertions.assertThat(
+            firestore.collection("households").document(oldHid).get().get().exists())
+        .isFalse();
+  }
+
+  @Test
+  void deletingHouseholdInvalidatesItsInvites() throws Exception {
+    String owner = newUid();
+    createHousehold(owner, "Casa");
+    String token = inviteToken(owner);
+
+    mvc.perform(post("/api/households/current/leave").header("Authorization", bearer(owner)))
+        .andExpect(status().isOk());
+
+    mvc.perform(
+            get("/api/invites/" + token).header("Authorization", bearer(newUid())))
+        .andExpect(status().isNotFound());
+  }
+
   private String inviteToken(String owner) throws Exception {
     return body(
             mvc.perform(

@@ -180,6 +180,8 @@ export class ListPage {
           this.items.set(cached.items);
           this.summary.set(cached.summary);
           this.notice.set('Sem conexão. Mostrando a última lista salva.');
+        } else {
+          this.notice.set('Sem conexão e sem lista salva neste navegador.');
         }
       } else {
         this.error.set(error instanceof ApiError ? error.message : 'Falha ao carregar a lista.');

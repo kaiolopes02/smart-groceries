@@ -19,9 +19,10 @@ export class RealtimeService {
   private retry = 0;
   private stopped = false;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
   start(): void {
-    if (!this.stopped && this.controller) {
+    if (!this.stopped && (this.controller || this.reconnectTimer)) {
       return;
     }
     this.stopped = false;
@@ -32,6 +33,10 @@ export class RealtimeService {
     this.stopped = true;
     this.controller?.abort();
     this.controller = null;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     this.clearPolling();
     this.status.set('offline');
   }
@@ -44,20 +49,21 @@ export class RealtimeService {
   }
 
   private async connect(): Promise<void> {
-    if (this.stopped) {
+    if (this.stopped || this.controller) {
       return;
     }
+    const controller = new AbortController();
+    this.controller = controller;
     this.status.set(this.retry === 0 ? 'connecting' : 'reconnecting');
-    const token = await this.auth.token();
-    if (!token) {
-      this.status.set('offline');
-      return;
-    }
-    this.controller = new AbortController();
     try {
+      const token = await this.auth.token();
+      if (!token) {
+        this.status.set('offline');
+        return;
+      }
       const response = await fetch(`${environment.apiBase}/api/events`, {
         headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
-        signal: this.controller.signal,
+        signal: controller.signal,
       });
       if (!response.ok || !response.body) {
         throw new Error(`sse_${response.status}`);
@@ -74,6 +80,10 @@ export class RealtimeService {
       }
       this.status.set('reconnecting');
       this.scheduleReconnect();
+    } finally {
+      if (this.controller === controller) {
+        this.controller = null;
+      }
     }
   }
 
@@ -91,7 +101,8 @@ export class RealtimeService {
       while (index >= 0) {
         const chunk = buffer.slice(0, index);
         buffer = buffer.slice(index + 2);
-        if (chunk.startsWith('event: change') || chunk.includes('event: change')) {
+        // O Spring escreve "event:change", sem espaço depois dos dois-pontos.
+        if (chunk.includes('event:change')) {
           this.tick.update((n) => n + 1);
         }
         index = buffer.indexOf('\n\n');
@@ -100,10 +111,16 @@ export class RealtimeService {
   }
 
   private scheduleReconnect(): void {
+    if (this.stopped) {
+      return;
+    }
     this.retry += 1;
     // Backoff exponencial limitado: 2s, 4s, 8s, 16s, 30s.
     const delay = Math.min(30_000, 2_000 * 2 ** Math.min(this.retry - 1, 4));
-    setTimeout(() => this.connect(), delay);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      void this.connect();
+    }, delay);
     this.startPollingFallback();
   }
 
