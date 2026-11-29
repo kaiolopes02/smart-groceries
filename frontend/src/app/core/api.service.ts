@@ -1,8 +1,11 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
+
+/** Espera entre tentativas quando o servidor está acordando. Total: ~75 s. */
+const COLD_START_DELAYS = [3_000, 6_000, 12_000, 24_000, 30_000];
 
 export class ApiError extends Error {
   constructor(
@@ -29,6 +32,9 @@ export class ApiService {
 
   readonly baseUrl = environment.apiBase;
 
+  /** Verdadeiro enquanto o primeiro acesso espera o servidor sair do repouso. */
+  readonly waking = signal(false);
+
   async get<T>(path: string): Promise<T> {
     return this.request<T>('GET', path);
   }
@@ -48,15 +54,45 @@ export class ApiService {
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     try {
       const token = await this.auth.token();
-      return await firstValueFrom(
-        this.http.request<T>(method, `${environment.apiBase}${path}`, {
-          body,
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        }),
-      );
+      return await this.send<T>(method, path, body, token);
     } catch (error) {
       throw this.toApiError(error);
     }
+  }
+
+  /** Plano gratuito do provedor dorme por inatividade: o primeiro GET leva ~1 min. */
+  private async send<T>(
+    method: string,
+    path: string,
+    body: unknown,
+    token: string | null,
+  ): Promise<T> {
+    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+    // Só GET repete: um 504 em escrita pode ter chegado ao servidor e duplicaria o dado.
+    const delays = method === 'GET' ? COLD_START_DELAYS : [];
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const result = await firstValueFrom(
+          this.http.request<T>(method, `${environment.apiBase}${path}`, { body, headers }),
+        );
+        this.waking.set(false);
+        return result;
+      } catch (error) {
+        if (attempt >= delays.length || !this.isColdStart(error)) {
+          this.waking.set(false);
+          throw error;
+        }
+        this.waking.set(true);
+        await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+      }
+    }
+  }
+
+  private isColdStart(error: unknown): boolean {
+    return (
+      error instanceof HttpErrorResponse &&
+      (error.status === 502 || error.status === 503 || error.status === 504)
+    );
   }
 
   private toApiError(error: unknown): ApiError {

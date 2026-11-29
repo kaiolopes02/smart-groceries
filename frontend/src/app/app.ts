@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { ApiService } from './core/api.service';
 import { AuthService } from './core/auth.service';
 import { RealtimeService } from './core/realtime.service';
 import { SessionService } from './core/session.service';
@@ -19,6 +20,7 @@ export class App {
   protected readonly theme = inject(ThemeService);
   protected readonly authError = this.auth.error;
   protected readonly sessionError = this.session.error;
+  protected readonly waking = inject(ApiService).waking;
 
   /** Combina as duas fontes: erro de login e erro ao carregar o perfil. */
   protected readonly fatalError = computed(() => this.authError() || this.sessionError());
