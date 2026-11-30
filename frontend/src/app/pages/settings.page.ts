@@ -3,18 +3,12 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiError } from '../core/api.service';
 import { VISIBLE_THEMES, Theme } from '../core/models';
+import { NoticeService } from '../core/notice.service';
 import { SessionService } from '../core/session.service';
 import { ThemeService } from '../core/theme.service';
 
 const THEME_LABEL: Record<Theme, string> = {
-  AZUL: 'Azul',
-  VERDE: 'Verde',
-  VIOLETA: 'Violeta',
-  VERMELHO: 'Vermelho',
-  LARANJA: 'Laranja',
-  AMARELO: 'Amarelo',
-  ANIL: 'Anil',
-  ROSA: 'Rosa',
+  CLARO: 'Claro',
   ESCURO: 'Escuro',
 };
 
@@ -23,13 +17,6 @@ const THEME_LABEL: Record<Theme, string> = {
   imports: [FormsModule, RouterLink],
   template: `
     <h1>Configurações</h1>
-
-    @if (error()) {
-      <p class="alert" role="alert">{{ error() }}</p>
-    }
-    @if (notice()) {
-      <p class="alert info" role="status">{{ notice() }}</p>
-    }
 
     <section class="section stack">
       <h2>Perfil</h2>
@@ -94,35 +81,33 @@ const THEME_LABEL: Record<Theme, string> = {
 export class SettingsPage {
   private readonly session = inject(SessionService);
   private readonly theme = inject(ThemeService);
+  private readonly notices = inject(NoticeService);
 
   protected readonly themes = VISIBLE_THEMES;
   protected readonly labels = THEME_LABEL;
   protected readonly displayName = signal(this.session.profile()?.displayName ?? '');
   protected readonly busy = signal(false);
-  protected readonly error = signal('');
-  protected readonly notice = signal('');
   protected readonly currentTheme = this.theme.current;
 
   protected async saveName(): Promise<void> {
     this.busy.set(true);
-    this.error.set('');
-    this.notice.set('');
     try {
       await this.session.setDisplayName(this.displayName().trim());
-      this.notice.set('Nome salvo.');
+      this.notices.info('Nome salvo.');
     } catch (error) {
-      this.error.set(error instanceof ApiError ? error.message : 'Não foi possível salvar.');
+      this.notices.error(error instanceof ApiError ? error.message : 'Não foi possível salvar.');
     } finally {
       this.busy.set(false);
     }
   }
 
   protected async choose(theme: Theme): Promise<void> {
-    this.error.set('');
     try {
       await this.theme.choose(theme);
     } catch (error) {
-      this.error.set(error instanceof ApiError ? error.message : 'Não foi possível salvar o tema.');
+      this.notices.error(
+        error instanceof ApiError ? error.message : 'Não foi possível salvar o tema.',
+      );
     }
   }
 }

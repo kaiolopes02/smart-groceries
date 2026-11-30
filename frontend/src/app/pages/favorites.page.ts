@@ -1,8 +1,10 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiError, ApiService } from '../core/api.service';
-import { brl, quantityLabel } from '../core/format';
+import { ConfirmService } from '../core/confirm.service';
+import { brl, centsFromReais, quantityLabel, reaisInput } from '../core/format';
 import { CATEGORIES, CATEGORY_LABEL, Category, Favorite, UNITS, Unit } from '../core/models';
+import { NoticeService } from '../core/notice.service';
 import { IconComponent } from '../shared/icon';
 
 interface FavoriteInput {
@@ -22,13 +24,6 @@ interface FavoriteInput {
       Itens que você compra sempre. Editar um favorito atualiza os itens ligados a ele.
     </p>
 
-    @if (error()) {
-      <p class="alert" role="alert">{{ error() }}</p>
-    }
-    @if (notice()) {
-      <p class="alert info" role="status">{{ notice() }}</p>
-    }
-
     <section class="section">
       <h2>Novo favorito</h2>
       <form (ngSubmit)="create()" novalidate>
@@ -36,14 +31,23 @@ interface FavoriteInput {
           <label class="sr-only" for="fav-name">Nome do favorito</label>
           <input
             id="fav-name"
+            #favName
             name="name"
             required
             maxlength="120"
+            autocapitalize="sentences"
+            enterkeyhint="done"
             placeholder="Café, leite, sabão…"
+            [attr.aria-invalid]="nameError() ? 'true' : null"
+            [attr.aria-describedby]="nameError() ? 'fav-name-error' : null"
+            (input)="nameError.set('')"
             [(ngModel)]="draft.name"
           />
           <button class="primary" type="submit" [disabled]="busy()">Adicionar</button>
         </div>
+        @if (nameError()) {
+          <p class="field-error" id="fav-name-error" role="alert">{{ nameError() }}</p>
+        }
         <details class="more">
           <summary>Mais opções</summary>
           <div class="grid-2">
@@ -61,6 +65,7 @@ interface FavoriteInput {
                 id="fav-quantity"
                 name="quantity"
                 type="number"
+                inputmode="decimal"
                 min="0.001"
                 step="0.001"
                 [(ngModel)]="draft.quantity"
@@ -80,10 +85,11 @@ interface FavoriteInput {
                 id="fav-price"
                 name="price"
                 type="number"
+                inputmode="decimal"
                 min="0"
                 step="0.01"
-                [ngModel]="draft.priceCents / 100"
-                (ngModelChange)="draft.priceCents = Math.round($event * 100)"
+                [ngModel]="reaisInput(draft.priceCents)"
+                (ngModelChange)="draft.priceCents = centsFromReais($event)"
               />
             </div>
           </div>
@@ -95,7 +101,7 @@ interface FavoriteInput {
       @if (loading()) {
         <p class="muted" role="status">Carregando…</p>
       } @else if (favorites().length === 0) {
-        <p class="muted">Nenhum favorito ainda.</p>
+        <div class="empty"><p>Nenhum favorito ainda.</p></div>
       } @else {
         @for (favorite of favorites(); track favorite.id) {
           @if (editing() === favorite.id) {
@@ -110,6 +116,7 @@ interface FavoriteInput {
                   id="e-quantity"
                   name="eQuantity"
                   type="number"
+                  inputmode="decimal"
                   min="0.001"
                   step="0.001"
                   [(ngModel)]="editDraft.quantity"
@@ -121,10 +128,11 @@ interface FavoriteInput {
                   id="e-price"
                   name="ePrice"
                   type="number"
+                  inputmode="decimal"
                   min="0"
                   step="0.01"
-                  [ngModel]="editDraft.priceCents / 100"
-                  (ngModelChange)="editDraft.priceCents = Math.round($event * 100)"
+                  [ngModel]="reaisInput(editDraft.priceCents)"
+                  (ngModelChange)="editDraft.priceCents = centsFromReais($event)"
                 />
               </div>
               <div class="row">
@@ -133,7 +141,7 @@ interface FavoriteInput {
               </div>
             </form>
           } @else {
-            <div class="item">
+            <div class="item favorite-item">
               <div class="grow">
                 <div class="name">{{ favorite.name }}</div>
                 <div class="meta">
@@ -142,7 +150,7 @@ interface FavoriteInput {
                   {{ brl(favorite.priceCents) }}
                 </div>
               </div>
-              <div class="row">
+              <div class="row item-cta">
                 <button type="button" (click)="addToList(favorite)" [disabled]="busy()">
                   Adicionar à lista
                 </button>
@@ -172,19 +180,22 @@ interface FavoriteInput {
 })
 export class FavoritesPage {
   private readonly api = inject(ApiService);
+  private readonly notices = inject(NoticeService);
+  private readonly confirms = inject(ConfirmService);
+  private readonly favNameInput = viewChild<ElementRef<HTMLInputElement>>('favName');
 
   protected readonly favorites = signal<Favorite[]>([]);
   protected readonly loading = signal(true);
   protected readonly busy = signal(false);
-  protected readonly error = signal('');
-  protected readonly notice = signal('');
   protected readonly editing = signal<string | null>(null);
+  protected readonly nameError = signal('');
   protected readonly categories = CATEGORIES;
   protected readonly units = UNITS;
   protected readonly label = CATEGORY_LABEL;
   protected readonly brl = brl;
   protected readonly quantityLabel = quantityLabel;
-  protected readonly Math = Math;
+  protected readonly centsFromReais = centsFromReais;
+  protected readonly reaisInput = reaisInput;
 
   protected draft: FavoriteInput = this.empty();
   protected editDraft: FavoriteInput = this.empty();
@@ -202,7 +213,7 @@ export class FavoritesPage {
     try {
       this.favorites.set(await this.api.get<Favorite[]>('/api/favorites'));
     } catch (error) {
-      this.error.set(this.message(error));
+      this.notices.error(this.message(error));
     } finally {
       this.loading.set(false);
     }
@@ -210,9 +221,11 @@ export class FavoritesPage {
 
   protected async create(): Promise<void> {
     if (!this.draft.name.trim()) {
-      this.error.set('Informe o nome do favorito.');
+      this.nameError.set('Informe o nome do favorito.');
+      this.favNameInput()?.nativeElement.focus();
       return;
     }
+    this.nameError.set('');
     await this.run(async () => {
       await this.api.post('/api/favorites', { ...this.draft, name: this.draft.name.trim() });
       this.draft = this.empty();
@@ -231,6 +244,10 @@ export class FavoritesPage {
   }
 
   protected async save(favorite: Favorite): Promise<void> {
+    if (!this.editDraft.name.trim()) {
+      this.notices.error('Informe o nome do favorito.');
+      return;
+    }
     await this.run(async () => {
       await this.api.patch(`/api/favorites/${favorite.id}`, {
         ...this.editDraft,
@@ -243,12 +260,18 @@ export class FavoritesPage {
   protected async addToList(favorite: Favorite): Promise<void> {
     await this.run(async () => {
       await this.api.post(`/api/favorites/${favorite.id}/add-to-list`);
-      this.notice.set(`"${favorite.name}" foi adicionado à lista.`);
+      this.notices.info(`"${favorite.name}" foi adicionado à lista.`);
     }, false);
   }
 
   protected async remove(favorite: Favorite): Promise<void> {
-    if (!confirm(`Remover o favorito "${favorite.name}"?`)) {
+    const confirmed = await this.confirms.ask({
+      title: 'Remover favorito?',
+      body: favorite.name,
+      confirmLabel: 'Remover',
+      danger: true,
+    });
+    if (!confirmed) {
       return;
     }
     await this.run(async () => {
@@ -261,15 +284,13 @@ export class FavoritesPage {
       return;
     }
     this.busy.set(true);
-    this.error.set('');
-    this.notice.set('');
     try {
       await action();
       if (reload) {
         await this.load();
       }
     } catch (error) {
-      this.error.set(this.message(error));
+      this.notices.error(this.message(error));
     } finally {
       this.busy.set(false);
     }

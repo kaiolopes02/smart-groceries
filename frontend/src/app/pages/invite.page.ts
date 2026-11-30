@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ApiError, ApiService } from '../core/api.service';
+import { dateLabel } from '../core/format';
 import { SessionService } from '../core/session.service';
 
 interface InviteInfo {
@@ -14,7 +15,7 @@ interface InviteInfo {
   selector: 'app-invite',
   imports: [RouterLink],
   template: `
-    <section class="card stack">
+    <section class="section stack">
       @if (loading()) {
         <p class="muted" role="status">Verificando convite…</p>
       } @else if (error()) {
@@ -24,7 +25,7 @@ interface InviteInfo {
       } @else if (info(); as invite) {
         <h1>Entrar em {{ invite.householdName }}?</h1>
         <p class="muted">
-          Convite válido por mais {{ invite.usesLeft }}
+          Convite válido até {{ dateLabel(invite.expiresAt) }}. Restam {{ invite.usesLeft }}
           {{ invite.usesLeft === 1 ? 'uso' : 'usos' }}.
         </p>
 
@@ -34,8 +35,8 @@ interface InviteInfo {
         } @else {
           @if (currentHousehold()) {
             <p class="alert" role="alert">
-              Você está na família <strong>{{ currentHousehold() }}</strong>. Para entrar nesta,
-              é preciso sair da atual. Se você for o único membro, a lista atual será apagada.
+              Você está na família <strong>{{ currentHousehold() }}</strong>. Para entrar nesta, é
+              preciso sair da atual. Se você for o único membro, a lista atual será apagada.
             </p>
           }
 
@@ -62,6 +63,7 @@ export class InvitePage implements OnInit {
   protected readonly loading = signal(true);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  protected readonly dateLabel = dateLabel;
   protected readonly currentHousehold = computed(
     () => this.session.profile()?.household?.name ?? null,
   );

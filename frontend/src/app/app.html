@@ -13,6 +13,8 @@
       <span class="spacer"></span>
       <span
         class="status"
+        role="status"
+        aria-live="polite"
         [class.live]="realtimeStatus() === 'live'"
         [attr.aria-label]="'Conexão: ' + statusLabel()"
       >
@@ -38,6 +40,9 @@
   }
   <router-outlet />
 </main>
+
+<app-toast />
+<app-confirm-dialog />
 
 @if (signedIn()) {
   <nav class="tabbar" aria-label="Seções do app">

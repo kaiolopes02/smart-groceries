@@ -1,6 +1,5 @@
 <header class="page-head">
   <div class="grow">
-    <p class="eyebrow">Lista da família</p>
     <h1>{{ householdName() }}</h1>
   </div>
   <button class="ghost icon" type="button" (click)="load(true)" [disabled]="loading()">
@@ -9,23 +8,17 @@
   </button>
 </header>
 
-@if (error()) {
-  <p class="alert" role="alert">{{ error() }}</p>
-}
-@if (notice()) {
-  <p class="alert info" role="status">{{ notice() }}</p>
-}
-
-<section class="card summary" aria-label="Resumo da lista">
+<section class="summary" aria-label="Balanço da lista">
   <div class="summary-top">
-    <span class="summary-label">Total da lista</span>
-    <strong class="summary-total">{{ brl(summary()?.includedCents ?? 0) }}</strong>
+    <div>
+      <span class="summary-label">Balanço da lista</span>
+      <strong class="summary-total">{{ brl(summary()?.includedCents ?? 0) }}</strong>
+    </div>
+    <span class="summary-label">{{ summary()?.bought ?? 0 }}/{{ summary()?.total ?? 0 }}</span>
   </div>
-  <div class="row small muted">
-    <span>{{ summary()?.bought ?? 0 }} de {{ summary()?.total ?? 0 }} comprados</span>
+  <div class="row muted">
     @for (entry of quantityEntries(); track entry.unit) {
-      <span aria-hidden="true">·</span>
-      <span>{{ entry.label }}</span>
+      <span>{{ entry.label }} no total</span>
     }
   </div>
   <div
@@ -38,6 +31,11 @@
   >
     <div [style.width.%]="progress()"></div>
   </div>
+  @if (pendingCount() > 0) {
+    <p class="small muted flush" role="status" style="margin-top: 0.6rem">
+      {{ pendingLabel() }}
+    </p>
+  }
 </section>
 
 <section class="section">
@@ -46,11 +44,18 @@
       <label class="sr-only" for="new-name">Nome do item</label>
       <input
         id="new-name"
+        #newName
         name="name"
         required
         maxlength="120"
+        list="item-suggestions"
         autocomplete="off"
+        autocapitalize="sentences"
+        enterkeyhint="done"
         placeholder="Arroz, leite, detergente…"
+        [attr.aria-invalid]="nameError() ? 'true' : null"
+        [attr.aria-describedby]="nameError() ? 'new-name-error' : null"
+        (input)="nameError.set('')"
         [(ngModel)]="draft.name"
       />
       <button class="primary icon" type="submit" [disabled]="busy()">
@@ -58,13 +63,21 @@
         <span class="sr-only">Adicionar</span>
       </button>
     </div>
+    @if (nameError()) {
+      <p class="field-error" id="new-name-error" role="alert">{{ nameError() }}</p>
+    }
+    <datalist id="item-suggestions">
+      @for (name of suggestionOptions(); track name) {
+        <option [value]="name"></option>
+      }
+    </datalist>
 
     <details class="more">
       <summary>Mais opções</summary>
       <div class="grid-2">
         <div>
           <label for="new-category">Categoria</label>
-          <select id="new-category" name="category" [(ngModel)]="draft.category">
+          <select id="new-category" name="category" (change)="markTouched()" [(ngModel)]="draft.category">
             @for (category of categories; track category) {
               <option [ngValue]="category">{{ label[category] }}</option>
             }
@@ -76,14 +89,16 @@
             id="new-quantity"
             name="quantity"
             type="number"
+            inputmode="decimal"
             min="0.001"
             step="0.001"
+            (input)="markTouched()"
             [(ngModel)]="draft.quantity"
           />
         </div>
         <div>
           <label for="new-unit">Unidade</label>
-          <select id="new-unit" name="unit" [(ngModel)]="draft.unit">
+          <select id="new-unit" name="unit" (change)="markTouched()" [(ngModel)]="draft.unit">
             @for (unit of units; track unit) {
               <option [ngValue]="unit">{{ unit === 'KG' ? 'kg' : 'un' }}</option>
             }
@@ -95,10 +110,11 @@
             id="new-price"
             name="price"
             type="number"
+            inputmode="decimal"
             min="0"
             step="0.01"
-            [ngModel]="draft.priceCents / 100"
-            (ngModelChange)="draft.priceCents = Math.round($event * 100)"
+            [ngModel]="reaisInput(draft.priceCents)"
+            (ngModelChange)="priceChange('draft', $event)"
           />
         </div>
       </div>
@@ -107,7 +123,18 @@
 </section>
 
 <section class="section">
-  <div class="filter-bar">
+  <div class="search-row">
+    <div class="grow">
+      <label class="sr-only" for="search">Buscar item</label>
+      <input
+        id="search"
+        type="search"
+        enterkeyhint="search"
+        placeholder="Buscar item na lista"
+        [ngModel]="search()"
+        (ngModelChange)="search.set($event)"
+      />
+    </div>
     <button
       type="button"
       aria-controls="filters"
@@ -126,17 +153,6 @@
 
   @if (filtersOpen()) {
     <div class="filter-panel" id="filters">
-      <div class="field">
-        <label for="search">Buscar</label>
-        <input
-          id="search"
-          type="search"
-          placeholder="Nome do item"
-          [ngModel]="search()"
-          (ngModelChange)="search.set($event)"
-        />
-      </div>
-
       <div class="chips sort-chips" role="group" aria-label="Ordenar lista">
         <button
           class="chip"
@@ -229,7 +245,19 @@
         <form class="edit-row" (ngSubmit)="saveEdit()" novalidate>
           <div>
             <label for="edit-name">Nome</label>
-            <input id="edit-name" name="editName" required [(ngModel)]="editDraft.name" />
+            <input
+              id="edit-name"
+              #editName
+              name="editName"
+              required
+              [attr.aria-invalid]="editNameError() ? 'true' : null"
+              [attr.aria-describedby]="editNameError() ? 'edit-name-error' : null"
+              (input)="editNameError.set('')"
+              [(ngModel)]="editDraft.name"
+            />
+            @if (editNameError()) {
+              <p class="field-error" id="edit-name-error" role="alert">{{ editNameError() }}</p>
+            }
           </div>
           <div>
             <label for="edit-quantity">Qtd.</label>
@@ -237,6 +265,7 @@
               id="edit-quantity"
               name="editQuantity"
               type="number"
+              inputmode="decimal"
               min="0.001"
               step="0.001"
               [(ngModel)]="editDraft.quantity"
@@ -256,10 +285,11 @@
               id="edit-price"
               name="editPrice"
               type="number"
+              inputmode="decimal"
               min="0"
               step="0.01"
-              [ngModel]="editDraft.priceCents / 100"
-              (ngModelChange)="editDraft.priceCents = Math.round($event * 100)"
+              [ngModel]="reaisInput(editDraft.priceCents)"
+              (ngModelChange)="priceChange('edit', $event)"
             />
           </div>
           <div class="edit-actions">
@@ -279,23 +309,33 @@
             <input
               type="checkbox"
               [checked]="item.bought"
-              [attr.aria-label]="'Comprado: ' + item.name"
+              [attr.aria-label]="(item.bought ? 'Desmarcar ' : 'Marcar ') + item.name"
               (change)="toggleBought(item)"
             />
           </label>
           <div class="grow">
             <div class="name">{{ item.name }}</div>
             <div class="meta">
-              {{ label[item.category] }} · {{ quantityLabel(item.quantityMilli, item.unit) }} ·
-              {{ brl(item.priceCents) }}
+              <span>{{ label[item.category] }}</span>
+              <span>{{ quantityLabel(item.quantityMilli, item.unit) }}</span>
+              @if (item.quantityMilli !== 1000) {
+                <span>{{ brl(item.priceCents) }}/{{ item.unit === 'KG' ? 'kg' : 'un' }}</span>
+              }
               @if (!item.includedInTotal) {
                 <span class="badge">fora do total</span>
               }
               @if (item.recurring) {
                 <span class="badge accent">frequente</span>
               }
+              @if (pendingIds().has(item.id)) {
+                <span class="badge">aguardando conexão</span>
+              }
+              @if (updatedByLabel(item); as who) {
+                <span class="badge">por {{ who }}</span>
+              }
             </div>
           </div>
+          <span class="price">{{ brl(subtotal(item.priceCents, item.quantityMilli)) }}</span>
           <div class="item-actions">
             <button
               class="ghost icon"
@@ -320,10 +360,15 @@
   }
 </section>
 
-<div class="row">
-  <button class="primary" type="button" (click)="finish()" [disabled]="busy() || !summary()?.total">
+<div class="finish-bar">
+  <span class="finish-hint">{{ summary()?.bought ?? 0 }} de {{ summary()?.total ?? 0 }} comprados</span>
+  <button
+    class="primary finish-action"
+    type="button"
+    (click)="finish()"
+    [disabled]="busy() || !summary()?.total"
+  >
     <app-icon name="check" [size]="18" />
     Finalizar compra
   </button>
-  <span class="muted small">A lista é limpa e a compra vai para o histórico.</span>
 </div>

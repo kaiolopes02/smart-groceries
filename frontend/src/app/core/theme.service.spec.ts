@@ -3,13 +3,13 @@ import { normalizeTheme } from './theme.service';
 
 describe('normalizeTheme', () => {
   it('mantém os temas oferecidos', () => {
-    expect(normalizeTheme('VERDE')).toBe('VERDE');
-    expect(normalizeTheme('AZUL')).toBe('AZUL');
+    expect(normalizeTheme('CLARO')).toBe('CLARO');
     expect(normalizeTheme('ESCURO')).toBe('ESCURO');
   });
 
-  it('converge temas antigos ou ausentes para verde', () => {
-    expect(normalizeTheme('ROSA')).toBe('VERDE');
-    expect(normalizeTheme(null)).toBe('VERDE');
+  it('converge temas antigos ou ausentes para claro', () => {
+    expect(normalizeTheme('VERDE')).toBe('CLARO');
+    expect(normalizeTheme('AZUL')).toBe('CLARO');
+    expect(normalizeTheme(null)).toBe('CLARO');
   });
 });

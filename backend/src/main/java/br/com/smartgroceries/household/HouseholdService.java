@@ -15,6 +15,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -133,13 +134,28 @@ public class HouseholdService {
   }
 
   public List<Map<String, Object>> members(String hid) {
+    List<QueryDocumentSnapshot> docs =
+        Store.awaitValue(store.household(hid).collection("members").get()).getDocuments();
+    Map<String, String> names = new HashMap<>();
+    if (!docs.isEmpty()) {
+      try {
+        DocumentReference[] refs =
+            docs.stream().map(doc -> store.user(doc.getId())).toArray(DocumentReference[]::new);
+        for (DocumentSnapshot user : Store.awaitValue(store.db().getAll(refs))) {
+          names.put(user.getId(), Store.str(user, "displayName"));
+        }
+      } catch (RuntimeException e) {
+        // Nome é enfeite: falha na leitura não pode derrubar a tela de família.
+        log.warn("member_names_failed hid={}", hid, e);
+      }
+    }
     List<Map<String, Object>> out = new ArrayList<>();
-    for (QueryDocumentSnapshot doc : Store.awaitValue(store.household(hid).collection("members").get())
-        .getDocuments()) {
+    for (QueryDocumentSnapshot doc : docs) {
       Map<String, Object> m = new LinkedHashMap<>();
       m.put("uid", doc.getId());
       m.put("role", Store.str(doc, "role"));
       m.put("joinedAt", Store.instant(doc, "joinedAt"));
+      m.put("displayName", names.get(doc.getId()));
       out.add(m);
     }
     return out;

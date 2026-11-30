@@ -21,6 +21,17 @@ export function quantityInput(quantityMilli: number): string {
   return String(quantityMilli / 1000);
 }
 
+/** Converte reais digitados (1,50 ou 1.50) em centavos, sem erro de float. */
+export function centsFromReais(value: string | number | null | undefined): number {
+  const parsed = typeof value === 'string' ? Number(value.replace(',', '.')) : Number(value ?? 0);
+  return Number.isFinite(parsed) ? Math.round((parsed + Number.EPSILON) * 100) : 0;
+}
+
+/** Centavos -> valor mostrado no input, com duas casas. */
+export function reaisInput(cents: number): number {
+  return Math.round(cents) / 100;
+}
+
 export function dateLabel(iso: string | null | undefined): string {
   if (!iso) {
     return '—';

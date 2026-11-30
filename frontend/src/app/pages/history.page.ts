@@ -1,7 +1,9 @@
 import { Component, inject, signal } from '@angular/core';
 import { ApiError, ApiService } from '../core/api.service';
+import { ConfirmService } from '../core/confirm.service';
 import { brl, dateLabel, quantityLabel } from '../core/format';
 import { CATEGORY_LABEL, Purchase } from '../core/models';
+import { NoticeService } from '../core/notice.service';
 
 @Component({
   selector: 'app-history',
@@ -13,14 +15,10 @@ import { CATEGORY_LABEL, Purchase } from '../core/models';
       mostra as 50 mais recentes.
     </p>
 
-    @if (error()) {
-      <p class="alert" role="alert">{{ error() }}</p>
-    }
-
     @if (loading()) {
       <p class="muted" role="status">Carregando…</p>
     } @else if (purchases().length === 0) {
-      <p class="muted">Nenhuma compra registrada ainda.</p>
+      <div class="empty"><p>Nenhuma compra registrada ainda.</p></div>
     } @else {
       @for (purchase of purchases(); track purchase.id) {
         <section class="section">
@@ -63,11 +61,12 @@ import { CATEGORY_LABEL, Purchase } from '../core/models';
 })
 export class HistoryPage {
   private readonly api = inject(ApiService);
+  private readonly notices = inject(NoticeService);
+  private readonly confirms = inject(ConfirmService);
 
   protected readonly purchases = signal<Purchase[]>([]);
   protected readonly loading = signal(true);
   protected readonly busy = signal(false);
-  protected readonly error = signal('');
   protected readonly expanded = signal<string | null>(null);
   protected readonly brl = brl;
   protected readonly dateLabel = dateLabel;
@@ -83,7 +82,9 @@ export class HistoryPage {
     try {
       this.purchases.set(await this.api.get<Purchase[]>('/api/purchases'));
     } catch (error) {
-      this.error.set(error instanceof ApiError ? error.message : 'Falha ao carregar o histórico.');
+      this.notices.error(
+        error instanceof ApiError ? error.message : 'Falha ao carregar o histórico.',
+      );
     } finally {
       this.loading.set(false);
     }
@@ -94,16 +95,21 @@ export class HistoryPage {
   }
 
   protected async remove(purchase: Purchase): Promise<void> {
-    if (!confirm('Excluir esta compra do histórico? A ação não pode ser desfeita.')) {
+    const confirmed = await this.confirms.ask({
+      title: 'Excluir compra?',
+      body: 'A ação não pode ser desfeita.',
+      confirmLabel: 'Excluir',
+      danger: true,
+    });
+    if (!confirmed) {
       return;
     }
     this.busy.set(true);
-    this.error.set('');
     try {
       await this.api.delete(`/api/purchases/${purchase.id}`);
       await this.load();
     } catch (error) {
-      this.error.set(error instanceof ApiError ? error.message : 'Não foi possível excluir.');
+      this.notices.error(error instanceof ApiError ? error.message : 'Não foi possível excluir.');
     } finally {
       this.busy.set(false);
     }

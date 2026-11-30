@@ -2,8 +2,10 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiError, ApiService } from '../core/api.service';
+import { ConfirmService } from '../core/confirm.service';
 import { dateLabel } from '../core/format';
-import { Household } from '../core/models';
+import { Household, Member } from '../core/models';
+import { NoticeService } from '../core/notice.service';
 import { SessionService } from '../core/session.service';
 
 @Component({
@@ -11,13 +13,6 @@ import { SessionService } from '../core/session.service';
   imports: [FormsModule],
   template: `
     <h1>Família</h1>
-
-    @if (error()) {
-      <p class="alert" role="alert">{{ error() }}</p>
-    }
-    @if (notice()) {
-      <p class="alert info" role="status">{{ notice() }}</p>
-    }
 
     @if (household(); as hh) {
       <section class="section stack">
@@ -47,7 +42,7 @@ import { SessionService } from '../core/session.service';
           @for (member of hh.members; track member.uid) {
             <li class="item">
               <div class="grow">
-                <div class="name">{{ shortUid(member.uid) }}</div>
+                <div class="name">{{ memberName(member) }}</div>
                 <div class="meta">
                   {{ member.role === 'OWNER' ? 'Proprietário' : 'Membro' }} · desde
                   {{ dateLabel(member.joinedAt) }}
@@ -55,13 +50,13 @@ import { SessionService } from '../core/session.service';
               </div>
               @if (hh.role === 'OWNER' && member.uid !== hh.ownerUid) {
                 <div class="row">
-                  <button type="button" (click)="transfer(member.uid)" [disabled]="busy()">
+                  <button type="button" (click)="transfer(member)" [disabled]="busy()">
                     Tornar proprietário
                   </button>
                   <button
                     class="danger"
                     type="button"
-                    (click)="removeMember(member.uid)"
+                    (click)="removeMember(member)"
                     [disabled]="busy()"
                   >
                     Remover
@@ -120,11 +115,11 @@ export class FamilyPage {
   private readonly api = inject(ApiService);
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
+  private readonly notices = inject(NoticeService);
+  private readonly confirms = inject(ConfirmService);
 
   protected readonly household = signal<Household | null>(null);
   protected readonly busy = signal(false);
-  protected readonly error = signal('');
-  protected readonly notice = signal('');
   protected readonly inviteLink = signal('');
   protected readonly dateLabel = dateLabel;
   protected name = '';
@@ -139,13 +134,18 @@ export class FamilyPage {
       this.household.set(household);
       this.name = household.name;
     } catch (error) {
-      this.error.set(error instanceof ApiError ? error.message : 'Falha ao carregar a família.');
+      this.notices.error(
+        error instanceof ApiError ? error.message : 'Falha ao carregar a família.',
+      );
     }
   }
 
-  protected shortUid(uid: string): string {
-    const profile = this.session.profile();
-    return profile?.uid === uid ? 'Você' : `Membro ${uid.slice(0, 6)}`;
+  protected memberName(member: Member): string {
+    const name = member.displayName?.trim();
+    if (member.uid === this.session.profile()?.uid) {
+      return name ? `${name} (você)` : 'Você';
+    }
+    return name || `Membro ${member.uid.slice(0, 6)}`;
   }
 
   protected select(event: Event): void {
@@ -156,7 +156,7 @@ export class FamilyPage {
     await this.run(async () => {
       await this.api.patch('/api/households/current', { name: this.name.trim() });
       await this.session.load();
-      this.notice.set('Nome atualizado.');
+      this.notices.info('Nome atualizado.');
     });
   }
 
@@ -166,46 +166,62 @@ export class FamilyPage {
         '/api/households/current/invites',
       );
       this.inviteLink.set(`${location.origin}/convite/${encodeURIComponent(result.token)}`);
-      this.notice.set('Convite gerado. Compartilhe o link.');
+      this.notices.info('Convite gerado. Compartilhe o link.');
     });
   }
 
   protected async copyInvite(): Promise<void> {
     try {
       await navigator.clipboard.writeText(this.inviteLink());
-      this.notice.set('Link copiado.');
+      this.notices.info('Link copiado.');
     } catch {
-      this.error.set('Não foi possível copiar. Selecione o link manualmente.');
+      this.notices.error('Não foi possível copiar. Selecione o link manualmente.');
     }
   }
 
-  protected async transfer(uid: string): Promise<void> {
-    if (!confirm('Transferir a propriedade da família? Você deixará de ser proprietário.')) {
+  protected async transfer(member: Member): Promise<void> {
+    const confirmed = await this.confirms.ask({
+      title: 'Transferir a propriedade?',
+      body: `${this.memberName(member)} passa a ser o proprietário e você deixa de ser.`,
+      confirmLabel: 'Transferir',
+    });
+    if (!confirmed) {
       return;
     }
     await this.run(async () => {
-      await this.api.post('/api/households/current/transfer', { uid });
-      this.notice.set('Propriedade transferida.');
+      await this.api.post('/api/households/current/transfer', { uid: member.uid });
+      this.notices.info('Propriedade transferida.');
     });
   }
 
-  protected async removeMember(uid: string): Promise<void> {
-    if (!confirm('Remover este membro da família?')) {
+  protected async removeMember(member: Member): Promise<void> {
+    const confirmed = await this.confirms.ask({
+      title: 'Remover membro?',
+      body: `${this.memberName(member)} perde o acesso à lista desta família.`,
+      confirmLabel: 'Remover',
+      danger: true,
+    });
+    if (!confirmed) {
       return;
     }
     await this.run(async () => {
-      await this.api.delete(`/api/households/current/members/${uid}`);
-      this.notice.set('Membro removido.');
+      await this.api.delete(`/api/households/current/members/${member.uid}`);
+      this.notices.info('Membro removido.');
     });
   }
 
   protected async leave(): Promise<void> {
     const household = this.household();
-    const warning =
-      household && household.members.length === 1
-        ? 'Você é o único membro. Sair apaga a família e todos os dados. Continuar?'
-        : 'Sair da família? Você perderá o acesso à lista.';
-    if (!confirm(warning)) {
+    const solo = household !== null && household.members.length === 1;
+    const confirmed = await this.confirms.ask({
+      title: 'Sair da família?',
+      body: solo
+        ? 'Você é o único membro. Sair apaga a família e todos os dados dela.'
+        : 'Você perderá o acesso à lista desta família.',
+      confirmLabel: 'Sair da família',
+      danger: true,
+    });
+    if (!confirmed) {
       return;
     }
     await this.run(async () => {
@@ -220,13 +236,11 @@ export class FamilyPage {
       return;
     }
     this.busy.set(true);
-    this.error.set('');
-    this.notice.set('');
     try {
       await action();
       await this.load();
     } catch (error) {
-      this.error.set(error instanceof ApiError ? error.message : 'Não foi possível concluir.');
+      this.notices.error(error instanceof ApiError ? error.message : 'Não foi possível concluir.');
     } finally {
       this.busy.set(false);
     }

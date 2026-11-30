@@ -1,13 +1,12 @@
 export type Category = 'ALIMENTOS' | 'LIMPEZA' | 'HIGIENE' | 'OUTROS';
 export type Unit = 'UN' | 'KG';
 export type Role = 'OWNER' | 'MEMBER';
-export type Theme =
-  'AZUL' | 'VERDE' | 'VIOLETA' | 'VERMELHO' | 'LARANJA' | 'AMARELO' | 'ANIL' | 'ROSA' | 'ESCURO';
+export type Theme = 'CLARO' | 'ESCURO';
 
 export const CATEGORIES: Category[] = ['ALIMENTOS', 'LIMPEZA', 'HIGIENE', 'OUTROS'];
 export const UNITS: Unit[] = ['UN', 'KG'];
 /** Temas oferecidos na interface. O backend ainda aceita os antigos; ThemeService converge para cá. */
-export const VISIBLE_THEMES: Theme[] = ['VERDE', 'AZUL', 'ESCURO'];
+export const VISIBLE_THEMES: Theme[] = ['CLARO', 'ESCURO'];
 
 export const CATEGORY_LABEL: Record<Category, string> = {
   ALIMENTOS: 'Alimentos',
@@ -73,6 +72,7 @@ export interface Member {
   uid: string;
   role: Role;
   joinedAt: string;
+  displayName: string | null;
 }
 
 export interface Household {

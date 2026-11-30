@@ -3,8 +3,10 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiError, ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { ConfirmService } from '../core/confirm.service';
 import { dateLabel } from '../core/format';
 import { Consent } from '../core/models';
+import { NoticeService } from '../core/notice.service';
 import { SessionService } from '../core/session.service';
 
 @Component({
@@ -13,7 +15,7 @@ import { SessionService } from '../core/session.service';
   template: `
     <h1>Privacidade e seus dados</h1>
 
-    <section class="card stack legal">
+    <section class="section legal">
       <h2>Política de privacidade</h2>
       <p class="small muted">Versão 1.1 · vigente desde 29 de novembro de 2026.</p>
 
@@ -25,8 +27,8 @@ import { SessionService } from '../core/session.service';
         <li>Registros de auditoria pseudonimizados, sem e-mail e sem nome.</li>
       </ul>
       <p>
-        A sessão é anônima. Não guardamos e-mail, senha nem nome completo. O Firebase
-        Authentication mantém apenas o identificador da sessão no navegador.
+        A sessão é anônima. Não guardamos e-mail, senha nem nome completo. O Firebase Authentication
+        mantém apenas o identificador da sessão no navegador.
       </p>
       <p>
         Os dados da família são compartilhados com os membros dela. Os dados ficam no Firestore em
@@ -46,20 +48,13 @@ import { SessionService } from '../core/session.service';
         página. Dúvidas e pedidos devem ser dirigidos ao responsável pelo projeto.
       </p>
       <p>
-        No navegador, guardamos a sessão do Firebase e o retrato da lista em IndexedDB, e o tema e
-        a ordenação em localStorage. Não usamos anúncios, rastreamento nem cookies de terceiros.
+        No navegador, guardamos a sessão do Firebase e o retrato da lista em IndexedDB, e o tema e a
+        ordenação em localStorage. Não usamos anúncios, rastreamento nem cookies de terceiros.
       </p>
     </section>
 
     @if (signedIn()) {
-      @if (error()) {
-        <p class="alert" role="alert">{{ error() }}</p>
-      }
-      @if (notice()) {
-        <p class="alert info" role="status">{{ notice() }}</p>
-      }
-
-      <section class="card stack">
+      <section class="section stack">
         <h2>Seus consentimentos</h2>
         @if (consents().length === 0) {
           <p class="muted">Nenhum consentimento registrado.</p>
@@ -94,23 +89,23 @@ import { SessionService } from '../core/session.service';
         </p>
       </section>
 
-      <section class="card stack">
+      <section class="section stack">
         <h2>Baixar meus dados</h2>
         <p class="small">
-          Um arquivo JSON com perfil, família, lista, favoritos, histórico e consentimentos.
-          Não inclui dados de outras pessoas.
+          Um arquivo JSON com perfil, família, lista, favoritos, histórico e consentimentos. Não
+          inclui dados de outras pessoas.
         </p>
         <button class="primary" type="button" (click)="download()" [disabled]="busy()">
           Baixar meus dados
         </button>
       </section>
 
-      <section class="card stack">
+      <section class="section stack">
         <h2>Excluir minha conta</h2>
         <p class="small">
-          Apaga sua conta, seu perfil, seus consentimentos e seu vínculo. Se você for o
-          proprietário e houver outros membros, a propriedade é transferida. Se for o único
-          membro, a família e todos os dados dela são apagados.
+          Apaga sua conta, seu perfil, seus consentimentos e seu vínculo. Se você for o proprietário
+          e houver outros membros, a propriedade é transferida. Se for o único membro, a família e
+          todos os dados dela são apagados.
         </p>
         <div class="field">
           <label for="confirm-delete">Digite EXCLUIR para confirmar</label>
@@ -126,7 +121,7 @@ import { SessionService } from '../core/session.service';
         </button>
       </section>
     } @else {
-      <section class="card">
+      <section class="section">
         <p class="muted">Iniciando a sessão. Recarregue a página se a mensagem continuar.</p>
       </section>
     }
@@ -137,12 +132,12 @@ export class PrivacyPage {
   private readonly auth = inject(AuthService);
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
+  private readonly notices = inject(NoticeService);
+  private readonly confirms = inject(ConfirmService);
 
   protected readonly signedIn = computed(() => this.auth.user() !== null);
   protected readonly consents = signal<Consent[]>([]);
   protected readonly busy = signal(false);
-  protected readonly error = signal('');
-  protected readonly notice = signal('');
   protected readonly confirmText = signal('');
   protected readonly dateLabel = dateLabel;
 
@@ -169,7 +164,7 @@ export class PrivacyPage {
       this.consents.set(await this.api.get<Consent[]>('/api/privacy/consents'));
     } catch (error) {
       if (error instanceof ApiError && error.status !== 401) {
-        this.error.set(error.message);
+        this.notices.error(error.message);
       }
     }
   }
@@ -181,20 +176,19 @@ export class PrivacyPage {
         version: '1.0',
         accepted: true,
       });
-      this.notice.set('Consentimento registrado.');
+      this.notices.info('Consentimento registrado.');
     });
   }
 
   protected async revoke(consent: Consent): Promise<void> {
     await this.run(async () => {
       await this.api.post(`/api/privacy/consents/${consent.id}/revoke`);
-      this.notice.set('Consentimento revogado.');
+      this.notices.info('Consentimento revogado.');
     });
   }
 
   protected async download(): Promise<void> {
     this.busy.set(true);
-    this.error.set('');
     try {
       const token = await this.auth.token();
       const response = await fetch(`${this.api.baseUrl}/api/privacy/export`, {
@@ -210,24 +204,25 @@ export class PrivacyPage {
       anchor.download = 'meus-dados.json';
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      this.notice.set('Download iniciado.');
+      this.notices.info('Download iniciado.');
     } catch {
-      this.error.set('Não foi possível gerar o arquivo agora.');
+      this.notices.error('Não foi possível gerar o arquivo agora.');
     } finally {
       this.busy.set(false);
     }
   }
 
   protected async deleteAccount(): Promise<void> {
-    if (
-      !confirm(
-        'Excluir a conta é permanente. Todos os seus dados serão apagados. Deseja continuar?',
-      )
-    ) {
+    const confirmed = await this.confirms.ask({
+      title: 'Excluir a conta?',
+      body: 'A ação é permanente. Todos os seus dados serão apagados.',
+      confirmLabel: 'Excluir conta',
+      danger: true,
+    });
+    if (!confirmed) {
       return;
     }
     this.busy.set(true);
-    this.error.set('');
     try {
       await this.api.delete('/api/privacy/account');
       this.session.clear();
@@ -235,7 +230,7 @@ export class PrivacyPage {
       // Sessão anônima nova é criada automaticamente; a lista recomeça vazia.
       await this.router.navigate(['/lista']);
     } catch (error) {
-      this.error.set(error instanceof ApiError ? error.message : 'Não foi possível excluir.');
+      this.notices.error(error instanceof ApiError ? error.message : 'Não foi possível excluir.');
     } finally {
       this.busy.set(false);
     }
@@ -246,13 +241,11 @@ export class PrivacyPage {
       return;
     }
     this.busy.set(true);
-    this.error.set('');
-    this.notice.set('');
     try {
       await action();
       await this.loadConsents();
     } catch (error) {
-      this.error.set(error instanceof ApiError ? error.message : 'Não foi possível concluir.');
+      this.notices.error(error instanceof ApiError ? error.message : 'Não foi possível concluir.');
     } finally {
       this.busy.set(false);
     }

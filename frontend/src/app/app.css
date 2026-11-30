@@ -1,52 +1,102 @@
+.app-nav {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0.5rem 1.25rem;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.55rem;
   font-family: var(--font-heading);
   font-size: 0.9375rem;
   font-weight: 700;
-  color: var(--text);
+  letter-spacing: -0.015em;
+  color: var(--ink);
   text-decoration: none;
-  padding-right: 0.5rem;
+  padding-right: 0.75rem;
 }
 
 .brand-mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   flex: none;
-  border-radius: 9px;
-  background: var(--primary);
-  color: var(--primary-contrast);
+  border: 1px solid var(--ink);
+  border-radius: 1px;
+  background: var(--surface);
+  color: var(--red);
 }
 
 .links {
   display: flex;
-  gap: 0.15rem;
+  gap: 0.1rem;
   flex-wrap: wrap;
   align-items: center;
+}
+
+.app-nav .spacer {
+  flex: 1;
+}
+
+.links a {
+  padding: 0.6rem 0.6rem;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  text-decoration: none;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.links a:hover {
+  color: var(--ink);
+  border-bottom-color: var(--rule-strong);
+}
+
+.links a.active {
+  color: var(--ink);
+  border-bottom-color: var(--red);
 }
 
 .status {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.8125rem;
-  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
 }
+
 .status .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--border-control);
+  width: 6px;
+  height: 6px;
+  border-radius: 0;
+  background: var(--rule-strong);
 }
+
 .status.live {
-  color: var(--ok);
+  color: var(--green);
 }
+
 .status.live .dot {
-  background: var(--ok);
+  background: var(--green);
 }
 
 .tabbar {
@@ -61,33 +111,42 @@
     display: none;
   }
 
+  .app-nav {
+    padding: 0.4rem 1rem;
+  }
+
   .tabbar {
     position: fixed;
     inset: auto 0 0 0;
     z-index: 30;
     display: grid;
     grid-template-columns: repeat(5, 1fr);
-    gap: 2px;
-    background: var(--bg);
-    border-top: 1px solid var(--border);
-    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    gap: 0;
+    background: var(--paper);
+    border-top: 1px solid var(--rule);
+    padding: 0 0 env(safe-area-inset-bottom);
   }
+
   .tabbar a {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
-    min-height: 56px;
+    gap: 3px;
+    min-height: 60px;
     padding: 4px 2px;
-    border-radius: var(--radius-sm);
+    border-top: 2px solid transparent;
     text-decoration: none;
-    color: var(--muted);
-    font-size: 0.6875rem;
-    font-weight: 600;
+    color: var(--ink-soft);
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     line-height: 1.1;
   }
+
   .tabbar a.active {
-    color: var(--primary);
+    color: var(--ink);
+    border-top-color: var(--red);
   }
 }

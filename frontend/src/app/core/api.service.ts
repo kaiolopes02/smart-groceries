@@ -54,7 +54,12 @@ export class ApiService {
     return this.request<T>('DELETE', path);
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  /** Usado também pela fila offline, que reenvia a requisição já montada. */
+  async request<T>(
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
     try {
       const token = await this.auth.token();
       return await this.send<T>(method, path, body, token);

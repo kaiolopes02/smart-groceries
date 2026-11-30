@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-30T22:55:00.000Z",
+  "title": "Design System: Smart Groceries",
+  "extensions": {
+    "colorMeta": {
+      "ledger-paper": {
+        "role": "neutral",
+        "displayName": "Papel de Livro",
+        "canonical": "#eef0e7",
+        "tonalRamp": ["#20241d", "#343a2f", "#4a5147", "#7b836e", "#a9b19c", "#ccd1bf", "#e0e4d5", "#eef0e7"]
+      },
+      "ink": {
+        "role": "primary",
+        "displayName": "Tinta de Livro",
+        "canonical": "#151814",
+        "tonalRamp": ["#151814", "#2b312b", "#434a42", "#5c645a", "#777f73", "#949c8f", "#b4bbae", "#d6dbcf"]
+      },
+      "red-rule": {
+        "role": "tertiary",
+        "displayName": "Vermelho de Decisão",
+        "canonical": "#a01f17",
+        "tonalRamp": ["#4a0d09", "#6d1410", "#8a1a14", "#a01f17", "#bd3b32", "#d3655d", "#e69a94", "#f2ddd8"]
+      },
+      "blue-rule": {
+        "role": "secondary",
+        "displayName": "Azul de Coluna",
+        "canonical": "#22486f",
+        "tonalRamp": ["#0e1f31", "#16324d", "#1c3d5f", "#22486f", "#37628c", "#5b85ab", "#98b4cc", "#dde6ee"]
+      },
+      "green-paid": {
+        "role": "tertiary",
+        "displayName": "Verde Pago",
+        "canonical": "#2b5f45",
+        "tonalRamp": ["#0f2419", "#183a2a", "#214d37", "#2b5f45", "#3f7a5b", "#62a07d", "#9ac7ae", "#e2efe7"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Nome da família e títulos de tela." },
+      "body": { "displayName": "Corpo", "purpose": "Leitura de listas, textos e documentos legais." },
+      "label": { "displayName": "Rótulo", "purpose": "Campos, navegação, chips, botões e metadados." },
+      "figure": { "displayName": "Número", "purpose": "Saldo, preço e quantidade em mono tabular." }
+    },
+    "shadows": [
+      { "name": "floating", "value": "0 12px 32px rgb(21 24 26 / 14%)", "purpose": "Aviso flutuante e diálogo de confirmação." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Progresso e tick do item comprado." },
+      { "name": "state", "value": "120ms ease-out", "purpose": "Hover e foco de controles." }
+    ],
+    "breakpoints": [
+      { "name": "mobile", "value": "760px" },
+      { "name": "compact", "value": "640px" },
+      { "name": "favorite-stack", "value": "560px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botão primário",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ação principal: finalizar compra, salvar, entrar.",
+      "html": "<button class=\"ds-btn-primary\">Finalizar compra</button>",
+      "css": ".ds-btn-primary { font-family: 'Sometype Mono', ui-monospace, monospace; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; min-height: 44px; padding: 8px 14px; border: 1px solid var(--ink, #151814); border-radius: 2px; background: var(--ink, #151814); color: var(--ledger-surface, #f8f9f2); cursor: pointer; transition: background-color 120ms ease-out, border-color 120ms ease-out; } .ds-btn-primary:hover { background: var(--red-rule, #a01f17); border-color: var(--red-rule, #a01f17); } .ds-btn-primary:focus-visible { outline: 2px solid var(--blue-rule, #22486f); outline-offset: 3px; }"
+    },
+    {
+      "name": "Botão contornado",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Ação secundária ou neutra, como filtrar e cancelar.",
+      "html": "<button class=\"ds-btn-outline\">Filtrar</button>",
+      "css": ".ds-btn-outline { font-family: 'Sometype Mono', ui-monospace, monospace; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; min-height: 44px; padding: 8px 14px; border: 1px solid var(--rule-strong, #7b836e); border-radius: 2px; background: transparent; color: var(--ink, #151814); cursor: pointer; transition: border-color 120ms ease-out, background-color 120ms ease-out; } .ds-btn-outline:hover { border-color: var(--ink, #151814); background: var(--ledger-surface-alt, #e0e4d5); } .ds-btn-outline:focus-visible { outline: 2px solid var(--blue-rule, #22486f); outline-offset: 3px; }"
+    },
+    {
+      "name": "Chip de filtro",
+      "kind": "chip",
+      "refersTo": "chip-selected",
+      "description": "Filtro de categoria e tema; selecionado inverte para tinta.",
+      "html": "<button class=\"ds-chip\" aria-pressed=\"true\">Alimentos</button>",
+      "css": ".ds-chip { font-family: 'Sometype Mono', ui-monospace, monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; min-height: 44px; padding: 6px 10px; border: 1px solid var(--rule-strong, #7b836e); border-radius: 2px; background: transparent; color: var(--ink-soft, #4a5147); cursor: pointer; } .ds-chip[aria-pressed='true'] { background: var(--ink, #151814); border-color: var(--ink, #151814); color: var(--ledger-surface, #f8f9f2); } .ds-chip:focus-visible { outline: 2px solid var(--blue-rule, #22486f); outline-offset: 3px; }"
+    },
+    {
+      "name": "Campo de texto",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Entrada de item e busca; rótulo mono acima.",
+      "html": "<label class=\"ds-label\" for=\"ds-item\">Nome do item</label><input id=\"ds-item\" class=\"ds-input\" placeholder=\"Arroz, leite, detergente…\" />",
+      "css": ".ds-label { display: block; font-family: 'Sometype Mono', ui-monospace, monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft, #4a5147); margin-bottom: 6px; } .ds-input { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--rule-strong, #7b836e); border-radius: 2px; background: var(--ledger-surface, #f8f9f2); color: var(--ink, #151814); font: inherit; } .ds-input:focus-visible { outline: 2px solid var(--blue-rule, #22486f); outline-offset: 3px; }"
+    },
+    {
+      "name": "Painel de saldo",
+      "kind": "custom",
+      "refersTo": "balance-panel",
+      "description": "Assinatura da tela: total grande, contagem, progresso e dupla regra.",
+      "html": "<section class=\"ds-balance\"><div class=\"ds-balance-top\"><div><span class=\"ds-balance-label\">Balanço da lista</span><strong class=\"ds-balance-total\">R$ 158,54</strong></div><span class=\"ds-balance-label\">2/8</span></div><div class=\"ds-balance-meta\">20 un no total</div><div class=\"ds-progress\"><span></span></div></section>",
+      "css": ".ds-balance { background: var(--ledger-surface, #f8f9f2); border: 1px solid var(--rule, #ccd1bf); border-bottom: 3px double var(--ink, #151814); border-radius: 3px; padding: 18px 20px 16px; font-family: 'Schibsted Grotesk', system-ui, sans-serif; color: var(--ink, #151814); } .ds-balance-top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; } .ds-balance-label { font-family: 'Sometype Mono', ui-monospace, monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft, #4a5147); } .ds-balance-total { display: block; margin-top: 3px; font-family: 'Sometype Mono', ui-monospace, monospace; font-size: 40px; font-weight: 500; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; } .ds-balance-meta { margin-top: 6px; font-family: 'Sometype Mono', ui-monospace, monospace; font-size: 12px; color: var(--ink-soft, #4a5147); } .ds-progress { height: 2px; margin-top: 14px; background: var(--rule, #ccd1bf); } .ds-progress span { display: block; width: 25%; height: 100%; background: var(--red-rule, #a01f17); }"
+    },
+    {
+      "name": "Linha do livro",
+      "kind": "custom",
+      "refersTo": "ledger-row",
+      "description": "Item da lista: caixa quadrada, nome, metadados mono, total e ações.",
+      "html": "<div class=\"ds-row\"><span class=\"ds-check\" aria-hidden=\"true\"></span><div class=\"ds-row-main\"><div class=\"ds-row-name\">Sabonete</div><div class=\"ds-row-meta\">ALIMENTOS&nbsp;&nbsp;4 UN&nbsp;&nbsp;R$ 2,29/UN</div></div><span class=\"ds-row-price\">R$ 9,16</span></div>",
+      "css": ".ds-row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 11px 0; border-bottom: 1px solid var(--rule, #ccd1bf); font-family: 'Schibsted Grotesk', system-ui, sans-serif; color: var(--ink, #151814); } .ds-check { width: 24px; height: 24px; border: 2px solid var(--ink, #151814); border-radius: 1px; flex: none; } .ds-row-main { flex: 1; min-width: 0; } .ds-row-name { font-size: 17px; font-weight: 500; line-height: 1.25; } .ds-row-meta { font-family: 'Sometype Mono', ui-monospace, monospace; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft, #4a5147); } .ds-row-price { font-family: 'Sometype Mono', ui-monospace, monospace; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }"
+    },
+    {
+      "name": "Navegação",
+      "kind": "nav",
+      "description": "Barra superior com marca, links mono e status; abas fixas no celular.",
+      "html": "<nav class=\"ds-nav\"><span class=\"ds-brand\">Smart Groceries</span><span class=\"ds-links\"><a class=\"active\" href=\"#\">LISTA</a><a href=\"#\">FAVORITOS</a><a href=\"#\">HISTÓRICO</a></span><span class=\"ds-status\">AO VIVO</span></nav>",
+      "css": ".ds-nav { display: flex; align-items: center; gap: 12px; padding: 8px 20px; background: var(--ledger-paper, #eef0e7); border-bottom: 1px solid var(--rule, #ccd1bf); font-family: 'Schibsted Grotesk', system-ui, sans-serif; color: var(--ink, #151814); } .ds-brand { font-weight: 700; letter-spacing: -0.015em; padding-right: 12px; } .ds-links { display: flex; gap: 2px; margin-left: auto; } .ds-links a { font-family: 'Sometype Mono', ui-monospace, monospace; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; text-decoration: none; color: var(--ink-soft, #4a5147); padding: 12px 10px; border-bottom: 2px solid transparent; } .ds-links a.active { color: var(--ink, #151814); border-bottom-color: var(--red-rule, #a01f17); } .ds-status { font-family: 'Sometype Mono', ui-monospace, monospace; font-size: 10px; letter-spacing: 0.1em; color: var(--green-paid, #2b5f45); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "O Livro da Casa",
+    "overview": "O sistema trata a lista de compras como o livro onde a casa registra o que entra e o que falta. Não é um caderno nostálgico nem um aplicativo de produtividade: é papelaria de precisão com memória de família. A tinta carrega a informação; o vermelho marca decisão, não decoração. A densidade é de livro-caixa: linhas contínuas, colunas alinhadas, números em mono tabular e regras finas no lugar de cartões.",
+    "keyCharacteristics": [
+      "Papel verde-acinzentado de livro-caixa, tinta verde-preta, filete vermelho e azul.",
+      "Schibsted Grotesk para leitura, Sometype Mono para número, rótulo e ação.",
+      "Regras dividem; cartões só existem para blocos autocontidos.",
+      "O gesto-assinatura é o risco de lápis vermelho e a dupla regra sob o saldo."
+    ],
+    "rules": [
+      { "name": "The Red Means Decision Rule", "body": "O vermelho só aparece onde há consequência: item comprado, saldo, erro, destrutivo ou hover da ação primária. Se o vermelho está decorando, está errado.", "section": "colors" },
+      { "name": "The Paper Is Not Beige Rule", "body": "O fundo é papel de livro-caixa, frio e levemente esverdeado. Nunca creme quente genérico.", "section": "colors" },
+      { "name": "The Tabular Number Rule", "body": "Todo valor monetário e toda quantidade usam Sometype Mono com font-variant-numeric: tabular-nums. Número em fonte de texto é erro.", "section": "typography" },
+      { "name": "The Flat-By-Default Rule", "body": "Se uma superfície está em repouso, ela é plana. Sombra só aparece para algo que flutua sobre a página.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do alinhar todo número à direita em Sometype Mono tabular.",
+      "Do usar filetes de 1px para separar linhas e seções.",
+      "Do manter 44px de alvo mínimo e foco visível em azul.",
+      "Do fechar o saldo com dupla regra de 3px.",
+      "Do escrever ação em verbo direto e caixa alta mono nos botões."
+    ],
+    "donts": [
+      "Don't usar cartão para cada item da lista.",
+      "Don't usar vermelho como decoração ou fundo de seção.",
+      "Don't colocar kicker ou rótulo acima de título.",
+      "Don't usar sombra em superfície em repouso.",
+      "Don't trocar número tabular por fonte de texto.",
+      "Don't usar creme quente; o papel é frio e esverdeado."
+    ]
+  }
+}

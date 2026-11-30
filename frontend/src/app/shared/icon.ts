@@ -12,8 +12,7 @@ export type IconName =
   | 'star'
   | 'clock'
   | 'users'
-  | 'settings'
-  | 'leaf';
+  | 'settings';
 
 /** Ícones em traço (24px), mesma família visual em todo o app. */
 @Component({
@@ -97,10 +96,6 @@ export type IconName =
           <path d="M1 14h6"></path>
           <path d="M9 8h6"></path>
           <path d="M17 16h6"></path>
-        }
-        @case ('leaf') {
-          <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"></path>
-          <path d="M2 21c0-3 1.9-5.4 5.1-6C9.5 14.5 12 13 13 12"></path>
         }
       }
     </svg>
