@@ -34,6 +34,18 @@ export function bootStage(state: BootState): string {
   return state.navigated ? 'Carregando sua lista…' : 'Carregando a sessão…';
 }
 
+/** Etapa ativa do registro; 3 significa que todas terminaram. */
+export function bootStepIndex(state: BootState, pending: number): number {
+  if (!state.signedIn) {
+    return 0;
+  }
+  if (state.waking) {
+    return 1;
+  }
+  // A lista só fecha quando a última requisição em voo termina.
+  return state.navigated && pending === 0 ? 3 : 2;
+}
+
 /** Controla a tela de carregamento estática do index.html até o app ter dados. */
 @Injectable({ providedIn: 'root' })
 export class BootScreenService {
@@ -48,6 +60,7 @@ export class BootScreenService {
   private readonly hint = document.getElementById('boot-hint');
   private readonly elapsed = document.getElementById('boot-elapsed');
   private readonly retry = document.getElementById('boot-retry');
+  private readonly steps = document.querySelectorAll<HTMLElement>('[data-boot-step]');
   private readonly startedAt = window.__sgBootStart ?? Date.now();
 
   private navigated = false;
@@ -98,11 +111,22 @@ export class BootScreenService {
     }
     const elapsedMs = Date.now() - this.startedAt;
     const waking = this.api.waking();
-
-    this.stage.textContent = bootStage({
+    const state: BootState = {
       waking,
       signedIn: this.auth.user() !== null,
       navigated: this.navigated,
+    };
+
+    const active = bootStepIndex(state, this.api.pending());
+    this.stage.textContent = active === 3 ? 'Tudo pronto.' : bootStage(state);
+    this.steps.forEach((step, index) => {
+      const value = index < active ? 'done' : index === active ? 'active' : 'pending';
+      step.dataset['state'] = value;
+      if (value === 'active') {
+        step.setAttribute('aria-current', 'step');
+      } else {
+        step.removeAttribute('aria-current');
+      }
     });
     if (this.hint) {
       this.hint.textContent = waking
@@ -145,6 +169,10 @@ export class BootScreenService {
     this.finished = true;
     this.clearTimers();
     this.root?.classList.add('boot-failed');
+    // Uma falha precisa ser anunciada na hora; role=status esperaria a vez.
+    this.root?.setAttribute('role', 'alert');
+    this.root?.setAttribute('aria-label', 'Falha ao carregar o app');
+    this.root?.removeAttribute('aria-live');
     if (this.stage) {
       this.stage.textContent = 'Não foi possível abrir o app';
     }

@@ -5,7 +5,7 @@ import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
-import { BootScreenService, bootStage } from './boot-screen.service';
+import { BootScreenService, bootStage, bootStepIndex } from './boot-screen.service';
 import { SessionService } from './session.service';
 
 describe('bootStage', () => {
@@ -28,6 +28,28 @@ describe('bootStage', () => {
     expect(bootStage({ waking: false, signedIn: true, navigated: true })).toBe(
       'Carregando sua lista…',
     );
+  });
+});
+
+describe('bootStepIndex', () => {
+  it('começa na sessão', () => {
+    expect(bootStepIndex({ waking: false, signedIn: false, navigated: false }, 0)).toBe(0);
+  });
+
+  it('para no servidor enquanto ele acorda', () => {
+    expect(bootStepIndex({ waking: true, signedIn: true, navigated: true }, 0)).toBe(1);
+  });
+
+  it('avança para a lista depois da sessão', () => {
+    expect(bootStepIndex({ waking: false, signedIn: true, navigated: false }, 0)).toBe(2);
+  });
+
+  it('mantém a lista aberta enquanto há requisição em voo', () => {
+    expect(bootStepIndex({ waking: false, signedIn: true, navigated: true }, 1)).toBe(2);
+  });
+
+  it('fecha o registro quando a navegação termina e nada está em voo', () => {
+    expect(bootStepIndex({ waking: false, signedIn: true, navigated: true }, 0)).toBe(3);
   });
 });
 
@@ -57,6 +79,11 @@ describe('BootScreenService', () => {
         <p id="boot-hint"></p>
         <p id="boot-elapsed"></p>
         <button id="boot-retry" hidden></button>
+        <ol>
+          <li data-boot-step="session"></li>
+          <li data-boot-step="server"></li>
+          <li data-boot-step="list"></li>
+        </ol>
       </div>
       <app-root></app-root>
     `;
@@ -82,10 +109,23 @@ describe('BootScreenService', () => {
     user.set({ uid: 'u1' });
     await vi.advanceTimersByTimeAsync(250);
     expect(stage?.textContent).toBe('Carregando a sessão…');
+    expect(
+      document.querySelector('[data-boot-step="session"]')?.getAttribute('data-state'),
+    ).toBe('done');
+    expect(
+      document.querySelector('[data-boot-step="list"]')?.getAttribute('data-state'),
+    ).toBe('active');
 
     events.next(new NavigationEnd(1, '/lista', '/lista'));
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(document.getElementById('boot-stage')?.textContent).toBe('Tudo pronto.');
+    expect(
+      [...document.querySelectorAll('[data-boot-step]')].map((el) =>
+        el.getAttribute('data-state'),
+      ),
+    ).toEqual(['done', 'done', 'done']);
 
+    await vi.advanceTimersByTimeAsync(750);
     expect(document.getElementById('boot-screen')).toBeNull();
     expect(document.querySelector('app-root')?.hasAttribute('inert')).toBe(false);
   });
@@ -145,7 +185,10 @@ describe('BootScreenService', () => {
     authError.set('Falha de sessão.');
     TestBed.tick();
 
-    expect(document.getElementById('boot-screen')?.className).toContain('boot-failed');
+    const root = document.getElementById('boot-screen');
+    expect(root?.className).toContain('boot-failed');
+    expect(root?.getAttribute('role')).toBe('alert');
+    expect(root?.getAttribute('aria-label')).toBe('Falha ao carregar o app');
     expect(document.getElementById('boot-stage')?.textContent).toBe('Não foi possível abrir o app');
     expect(document.getElementById('boot-hint')?.textContent).toBe('Falha de sessão.');
     expect(document.getElementById('boot-retry')?.hidden).toBe(false);
