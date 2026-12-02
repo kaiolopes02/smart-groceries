@@ -250,6 +250,46 @@ class AuthzIT extends ApiIT {
         .andExpect(status().isNotFound());
   }
 
+  @Test
+  void malformedJsonIsABadRequestNotServerError() throws Exception {
+    String uid = newUid();
+    createHousehold(uid, "Casa");
+    JsonNode problem =
+        body(
+            mvc.perform(
+                    post("/api/items")
+                        .header("Authorization", bearer(uid))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{not-json"))
+                .andExpect(status().isBadRequest())
+                .andReturn());
+    org.assertj.core.api.Assertions.assertThat(problem.get("title").asText())
+        .isEqualTo("invalid_body");
+  }
+
+  @Test
+  void unsupportedMethodIsMethodNotAllowed() throws Exception {
+    String uid = newUid();
+    createHousehold(uid, "Casa");
+    mvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/items")
+                .header("Authorization", bearer(uid))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isMethodNotAllowed());
+  }
+
+  @Test
+  void apiResponsesAreNotCacheable() throws Exception {
+    String uid = newUid();
+    createHousehold(uid, "Casa");
+    mvc.perform(get("/api/items").header("Authorization", bearer(uid)))
+        .andExpect(status().isOk())
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                .string("Cache-Control", "no-store"));
+  }
+
   private String inviteToken(String owner) throws Exception {
     return body(
             mvc.perform(

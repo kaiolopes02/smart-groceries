@@ -43,7 +43,10 @@ public class UserService {
       try {
         household.create(uid, "Minha família");
       } catch (ApiException e) {
-        // Duas abas ao mesmo tempo: a outra já criou a família.
+        // Duas abas ao mesmo tempo: a outra já criou a família. Outra falha não pode ser mascarada.
+        if (!"already_has_household".equals(e.code())) {
+          throw e;
+        }
       }
       doc = Store.await(store.user(uid).get());
     }

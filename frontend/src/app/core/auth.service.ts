@@ -8,6 +8,7 @@ import {
   signOut as firebaseSignOut,
 } from 'firebase/auth';
 import { environment } from '../../environments/environment';
+import { readSession, writeSession } from './storage';
 
 /** Sessão anônima: o usuário entra no site e já pode usar. */
 @Injectable({ providedIn: 'root' })
@@ -65,11 +66,11 @@ export class AuthService {
   /** Recomeça a sessão no máximo uma vez a cada 15 s, para não entrar em laço. */
   recoverOnce(): void {
     const key = 'smart-groceries-recover';
-    const last = Number(sessionStorage.getItem(key) ?? 0);
+    const last = Number(readSession(key) ?? 0);
     if (Date.now() - last < 15_000) {
       return;
     }
-    sessionStorage.setItem(key, String(Date.now()));
+    writeSession(key, String(Date.now()));
     void this.reset();
   }
 

@@ -1,5 +1,6 @@
 import { Injectable, effect, inject, signal } from '@angular/core';
 import { SessionService } from './session.service';
+import { readLocal, writeLocal } from './storage';
 import { Theme } from './models';
 
 const KEY = 'smart-groceries-theme';
@@ -12,7 +13,7 @@ export function normalizeTheme(theme: string | null | undefined): Theme {
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   private readonly session = inject(SessionService);
-  readonly current = signal<Theme>(normalizeTheme(localStorage.getItem(KEY) as Theme | null));
+  readonly current = signal<Theme>(normalizeTheme(readLocal(KEY) as Theme | null));
 
   constructor() {
     effect(() => {
@@ -28,10 +29,12 @@ export class ThemeService {
   apply(theme: Theme): void {
     const visible = normalizeTheme(theme);
     this.current.set(visible);
-    localStorage.setItem(KEY, visible);
+    writeLocal(KEY, visible);
     document.documentElement.dataset['theme'] = visible;
     // A barra do navegador acompanha o fundo do tema escolhido.
-    const background = getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
+    const background = getComputedStyle(document.documentElement)
+      .getPropertyValue('--paper')
+      .trim();
     if (background) {
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', background);
     }

@@ -12,6 +12,15 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "app.auth.mode", havingValue = "test")
 public class TestTokenVerifier implements TokenVerifier {
 
+  public TestTokenVerifier() {
+    // Trava de produção: ativar o modo de teste fora do emulador desligaria a autenticação.
+    if (System.getenv("FIRESTORE_EMULATOR_HOST") == null
+        && System.getenv("FIREBASE_AUTH_EMULATOR_HOST") == null) {
+      throw new IllegalStateException(
+          "app.auth.mode=test exige um emulador local; recusando iniciar em produção.");
+    }
+  }
+
   @Override
   public AppUser verify(String token) {
     if (token == null || token.isBlank() || token.length() > 128) {

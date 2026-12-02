@@ -12,6 +12,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiError, ApiService } from '../core/api.service';
 import { ConfirmService } from '../core/confirm.service';
 import { brl, centsFromReais, quantityLabel, reaisInput } from '../core/format';
+import { readLocal, writeLocal } from '../core/storage';
 import {
   CATEGORIES,
   CATEGORY_LABEL,
@@ -70,7 +71,7 @@ export class ListPage {
   );
   protected readonly editing = signal<Item | null>(null);
   protected readonly order = signal<ListSort>(
-    localStorage.getItem(SORT_KEY) === 'ALFABETICO' ? 'ALFABETICO' : 'RECENTE',
+    readLocal(SORT_KEY) === 'ALFABETICO' ? 'ALFABETICO' : 'RECENTE',
   );
   protected readonly pendingIds = this.sync.pendingItems;
   protected readonly pendingCount = this.sync.pendingCount;
@@ -183,7 +184,7 @@ export class ListPage {
 
   protected setOrder(order: ListSort): void {
     this.order.set(order);
-    localStorage.setItem(SORT_KEY, order);
+    writeLocal(SORT_KEY, order);
   }
 
   protected emptyDraft(): ItemInput {

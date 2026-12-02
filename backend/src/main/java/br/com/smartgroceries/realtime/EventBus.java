@@ -1,5 +1,6 @@
 package br.com.smartgroceries.realtime;
 
+import br.com.smartgroceries.web.ApiException;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Map;
@@ -12,11 +13,20 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @Component
 public class EventBus {
 
+  /** Uma família não precisa de mais que isso; o teto evita esgotar memória com conexões. */
+  private static final int MAX_PER_HOUSEHOLD = 200;
+
   private final Map<String, Set<SseEmitter>> emitters = new ConcurrentHashMap<>();
 
   public SseEmitter subscribe(String householdId) {
+    Set<SseEmitter> set = emitters.computeIfAbsent(householdId, k -> ConcurrentHashMap.newKeySet());
     SseEmitter emitter = new SseEmitter(0L);
-    emitters.computeIfAbsent(householdId, k -> ConcurrentHashMap.newKeySet()).add(emitter);
+    synchronized (set) {
+      if (set.size() >= MAX_PER_HOUSEHOLD) {
+        throw ApiException.tooManyRequests(5);
+      }
+      set.add(emitter);
+    }
     emitter.onCompletion(() -> remove(householdId, emitter));
     emitter.onTimeout(() -> remove(householdId, emitter));
     emitter.onError(e -> remove(householdId, emitter));

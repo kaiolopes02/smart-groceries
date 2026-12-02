@@ -115,8 +115,9 @@ export class RealtimeService {
       return;
     }
     this.retry += 1;
-    // Backoff exponencial limitado: 2s, 4s, 8s, 16s, 30s.
-    const delay = Math.min(30_000, 2_000 * 2 ** Math.min(this.retry - 1, 4));
+    // Backoff exponencial limitado: 2s, 4s, 8s, 16s, 30s. O jitter evita reconexão em massa.
+    const base = Math.min(30_000, 2_000 * 2 ** Math.min(this.retry - 1, 4));
+    const delay = base + Math.floor(Math.random() * 1_000);
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       void this.connect();

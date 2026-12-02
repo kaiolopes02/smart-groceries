@@ -67,6 +67,14 @@ public class SecurityConfig {
                                 "accelerometer=(), camera=(), geolocation=(), gyroscope=(), "
                                     + "magnetometer=(), microphone=(), payment=(), usb=()"))
                     .addHeaderWriter(new ContentSecurityPolicy(cspConnectExtra))
+                    // Respostas autenticadas não podem ficar em cache de navegador ou proxy.
+                    .addHeaderWriter(
+                        (request, response) -> {
+                          if (request.getRequestURI().startsWith("/api/")) {
+                            response.setHeader("Cache-Control", "no-store");
+                            response.setHeader("Pragma", "no-cache");
+                          }
+                        })
                     .httpStrictTransportSecurity(
                         h -> h.includeSubDomains(true).maxAgeInSeconds(31_536_000)))
         .addFilterBefore(authFilter, UsernamePasswordAuthenticationFilter.class)
