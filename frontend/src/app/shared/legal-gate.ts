@@ -41,7 +41,7 @@ import { SessionService } from '../core/session.service';
           Controlador: {{ controller }} · Encarregado de dados: {{ controller }} ·
           <a href="mailto:{{ contact }}">{{ contact }}</a>
         </p>
-        <label class="check">
+        <label class="check-consent">
           <input type="checkbox" [checked]="agreed()" (change)="toggle($event)" />
           <span>Li e aceito os Termos de uso e a Política de privacidade.</span>
         </label>
@@ -60,6 +60,36 @@ import { SessionService } from '../core/session.service';
         </div>
       }
     </section>
+  `,
+  styles: `
+    .legal-gate {
+      /* E-mail e links longos não podem estourar a largura no celular. */
+      overflow-wrap: anywhere;
+    }
+
+    .legal-gate .check-consent {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.6rem;
+      width: 100%;
+      min-height: 44px;
+      margin: 1rem 0;
+      font-size: 0.9375rem;
+      line-height: 1.45;
+      cursor: pointer;
+    }
+
+    .legal-gate .check-consent input[type='checkbox'] {
+      width: 24px;
+      height: 24px;
+      min-height: 24px;
+      margin: 0.1rem 0 0;
+      flex: none;
+    }
+
+    .legal-gate .alert {
+      margin: 0 0 0.75rem;
+    }
   `,
 })
 export class LegalGateComponent {

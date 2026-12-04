@@ -20,26 +20,6 @@
   color: var(--ink);
 }
 
-.legal-gate .check {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-  margin: 1rem 0;
-  font-size: 0.9375rem;
-  line-height: 1.45;
-}
-
-.legal-gate .check input {
-  width: 1.15rem;
-  height: 1.15rem;
-  margin-top: 0.1rem;
-  flex: none;
-}
-
-.legal-gate .alert {
-  margin: 0 0 0.75rem;
-}
-
 @media (max-width: 760px) {
   .app-footer {
     padding-bottom: calc(5rem + env(safe-area-inset-bottom));

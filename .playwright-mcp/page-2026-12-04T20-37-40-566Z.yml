@@ -1,0 +1,35 @@
+- generic [active] [ref=f1e1]:
+  - link "Pular para o conteúdo" [ref=f1e2] [cursor=pointer]:
+    - /url: "#conteudo"
+  - generic [ref=f1e26]:
+    - main [ref=f1e27]:
+      - region "Leia e aceite para usar o Smart Groceries" [ref=f1e33]:
+        - paragraph [ref=f1e34]: Antes de começar
+        - heading "Leia e aceite para usar o Smart Groceries" [level=1] [ref=f1e35]
+        - paragraph [ref=f1e36]: O app usa uma sessão anônima e guarda sua lista, favoritos, histórico e os registros de consentimento para operar o serviço. Não pedimos e-mail, senha nem nome completo.
+        - list [ref=f1e37]:
+          - listitem [ref=f1e38]: Os dados da família são compartilhados com os membros dela.
+          - listitem [ref=f1e39]: Você pode baixar, corrigir e excluir seus dados na página de privacidade.
+          - listitem [ref=f1e40]: Comunicações opcionais dependem de consentimento e podem ser revogadas.
+        - paragraph [ref=f1e41]:
+          - text: Leia os
+          - link "Termos de uso (v2.0)" [ref=f1e42] [cursor=pointer]:
+            - /url: /termos
+          - text: e a
+          - link "Política de privacidade (v2.0)" [ref=f1e43] [cursor=pointer]:
+            - /url: /privacidade
+          - text: antes de continuar.
+        - paragraph [ref=f1e44]:
+          - text: "Controlador: Kaio Lopes · Encarregado de dados: Kaio Lopes ·"
+          - link "kaiolopes2003@gmail.com" [ref=f1e45] [cursor=pointer]:
+            - /url: mailto:kaiolopes2003@gmail.com
+        - generic [ref=f1e46]:
+          - checkbox "Li e aceito os Termos de uso e a Política de privacidade." [ref=f1e47] [cursor=pointer]
+          - generic [ref=f1e48]: Li e aceito os Termos de uso e a Política de privacidade.
+        - button "Aceitar e continuar" [disabled] [ref=f1e50]
+    - contentinfo [ref=f1e28]:
+      - link "Termos de uso" [ref=f1e29] [cursor=pointer]:
+        - /url: /termos
+      - generic [aria-hidden] [ref=f1e30]: ·
+      - link "Privacidade e seus dados" [ref=f1e31] [cursor=pointer]:
+        - /url: /privacidade
