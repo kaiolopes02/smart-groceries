@@ -1,0 +1,79 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { environment } from '../../environments/environment';
+import { AuthService } from './auth.service';
+import { ConsentService } from './consent.service';
+import { SessionService } from './session.service';
+
+const url = (path: string) => `${environment.apiBase}${path}`;
+
+describe('SessionService com consentimento pendente', () => {
+  let session: SessionService;
+  let http: HttpTestingController;
+  let requireAcceptance: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    TestBed.resetTestingModule();
+    vi.useFakeTimers();
+    requireAcceptance = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: { user: () => ({ uid: 'u1' }), token: async () => 't' } },
+        { provide: ConsentService, useValue: { requireAcceptance } },
+      ],
+    });
+    session = TestBed.inject(SessionService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.verify();
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  it('403 consent_required reabre o gate em vez de virar erro fatal', async () => {
+    const result = session.load();
+    await vi.advanceTimersByTimeAsync(0);
+    http
+      .expectOne(url('/api/me'))
+      .flush(
+        { title: 'consent_required', status: 403, detail: 'Aceite os termos de uso.' },
+        { status: 403, statusText: 'Forbidden' },
+      );
+
+    await expect(result).resolves.toBeNull();
+    expect(session.error()).toBe('');
+    expect(session.profile()).toBeNull();
+    expect(requireAcceptance).toHaveBeenCalledOnce();
+  });
+
+  it('outra falha continua sendo erro de sessão', async () => {
+    const result = session.load();
+    await vi.advanceTimersByTimeAsync(0);
+    http
+      .expectOne(url('/api/me'))
+      .flush(
+        { title: 'server_error', detail: 'Falha interna.' },
+        { status: 500, statusText: 'Error' },
+      );
+
+    await expect(result).resolves.toBeNull();
+    expect(session.error()).toBe('Falha interna.');
+    expect(requireAcceptance).not.toHaveBeenCalled();
+  });
+
+  it('carrega o perfil quando a sessão está liberada', async () => {
+    const result = session.load();
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne(url('/api/me')).flush({ household: null } as never);
+
+    await expect(result).resolves.toEqual({ household: null });
+    expect(session.error()).toBe('');
+    expect(requireAcceptance).not.toHaveBeenCalled();
+  });
+});

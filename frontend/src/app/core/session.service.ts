@@ -1,12 +1,14 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { ApiError, ApiService } from './api.service';
 import { AuthService } from './auth.service';
+import { ConsentService } from './consent.service';
 import { Profile, Theme } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class SessionService {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
+  private readonly consent = inject(ConsentService);
 
   readonly profile = signal<Profile | null>(null);
   readonly loading = signal(false);
@@ -26,6 +28,12 @@ export class SessionService {
       return profile;
     } catch (error) {
       this.profile.set(null);
+      if (error instanceof ApiError && error.code === 'consent_required') {
+        // O gate assume a tela; isso não é falha de sessão nem derruba o boot.
+        this.error.set('');
+        this.consent.requireAcceptance();
+        return null;
+      }
       this.error.set(
         error instanceof ApiError ? error.message : 'Falha ao carregar o perfil da família.',
       );

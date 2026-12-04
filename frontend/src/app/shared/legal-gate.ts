@@ -1,12 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { ApiError } from '../core/api.service';
 import { ConsentService } from '../core/consent.service';
-import {
-  LEGAL_CONTACT,
-  LEGAL_CONTROLLER,
-  PRIVACY_VERSION,
-  TERMS_VERSION,
-} from '../core/legal';
+import { LEGAL_CONTACT, LEGAL_CONTROLLER, PRIVACY_VERSION, TERMS_VERSION } from '../core/legal';
 import { SessionService } from '../core/session.service';
 
 /** Bloqueia o app até o titular aceitar os termos e a política vigentes. */
@@ -49,12 +44,7 @@ import { SessionService } from '../core/session.service';
           <p class="alert" role="alert">{{ error() }}</p>
         }
         <div class="row">
-          <button
-            class="primary"
-            type="button"
-            [disabled]="!agreed() || busy()"
-            (click)="accept()"
-          >
+          <button class="primary" type="button" [disabled]="!agreed() || busy()" (click)="accept()">
             {{ busy() ? 'Registrando…' : 'Aceitar e continuar' }}
           </button>
         </div>
@@ -123,7 +113,14 @@ export class LegalGateComponent {
     this.error.set('');
     try {
       await this.consent.accept();
-      await this.session.load();
+      const profile = await this.session.load();
+      if (!profile) {
+        // Sem perfil o app abriria vazio; mantém o gate com uma saída clara.
+        this.error.set(
+          'Aceite registrado, mas não foi possível carregar sua lista. Tente de novo.',
+        );
+        return;
+      }
       this.consent.markReady();
     } catch (error) {
       this.error.set(

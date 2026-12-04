@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { ApiService } from './api.service';
+import { ApiError, ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { PRIVACY_VERSION, TERMS_VERSION } from './legal';
 import { Consent } from './models';
@@ -72,6 +72,15 @@ export class ConsentService {
     this.status.set('ok');
   }
 
+  /**
+   * Reabre o gate quando o servidor responde `consent_required`.
+   * Evita que a falha de sessão esconda os documentos que o titular precisa aceitar.
+   */
+  requireAcceptance(): void {
+    this.missing.set(['TERMS_OF_USE', 'PRIVACY_POLICY']);
+    this.status.set('required');
+  }
+
   private async run(): Promise<void> {
     this.status.set('checking');
     await this.auth.ready;
@@ -86,7 +95,11 @@ export class ConsentService {
       const missing = missingConsents(consents);
       this.missing.set(missing);
       this.status.set(missing.length > 0 ? 'required' : 'ok');
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'consent_required') {
+        this.requireAcceptance();
+        return;
+      }
       // Sem servidor não há tratamento de dados; o app segue e o gate reaparece
       // na próxima abertura. Falhar fechado aqui deixaria o app inutilizável offline.
       this.status.set('ok');

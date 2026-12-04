@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { missingConsents } from './consent.service';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiService } from './api.service';
+import { AuthService } from './auth.service';
+import { ConsentService, missingConsents } from './consent.service';
 import { PRIVACY_VERSION, TERMS_VERSION } from './legal';
 import { Consent } from './models';
 
@@ -21,10 +24,7 @@ describe('missingConsents', () => {
   });
 
   it('reopens when a document version changes', () => {
-    const list = [
-      consent('TERMS_OF_USE', '1.0'),
-      consent('PRIVACY_POLICY', PRIVACY_VERSION),
-    ];
+    const list = [consent('TERMS_OF_USE', '1.0'), consent('PRIVACY_POLICY', PRIVACY_VERSION)];
     expect(missingConsents(list)).toEqual(['TERMS_OF_USE']);
   });
 
@@ -34,5 +34,27 @@ describe('missingConsents', () => {
       { ...consent('PRIVACY_POLICY', PRIVACY_VERSION), accepted: false },
     ];
     expect(missingConsents(list)).toEqual(['TERMS_OF_USE', 'PRIVACY_POLICY']);
+  });
+});
+
+describe('ConsentService.requireAcceptance', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('reabre o gate com os dois documentos quando o servidor exige aceite', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ApiService, useValue: { get: vi.fn(), post: vi.fn() } },
+        { provide: AuthService, useValue: { user: () => ({ uid: 'u1' }) } },
+      ],
+    });
+    const service = TestBed.inject(ConsentService);
+
+    expect(service.required()).toBe(false);
+    service.requireAcceptance();
+
+    expect(service.required()).toBe(true);
+    expect(service.ready()).toBe(false);
+    expect(service.documents()).toEqual(['TERMS_OF_USE', 'PRIVACY_POLICY']);
   });
 });
