@@ -74,7 +74,13 @@ import { SessionService } from '../core/session.service';
       width: 100%;
       min-height: 44px;
       margin: 1rem 0;
+      /* O label global é mono em caixa alta; aqui o texto precisa ser legível. */
+      font-family: var(--font-body);
       font-size: 0.9375rem;
+      font-weight: 400;
+      letter-spacing: 0;
+      text-transform: none;
+      color: var(--ink);
       line-height: 1.45;
       cursor: pointer;
     }
