@@ -34,6 +34,7 @@ ui-debug.log
 test-results/
 playwright-report/
 blob-report/
+.playwright-mcp/
 
 # Editores / SO
 .idea/
