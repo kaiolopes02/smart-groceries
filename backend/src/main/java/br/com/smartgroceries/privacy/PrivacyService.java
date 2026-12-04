@@ -33,6 +33,8 @@ public class PrivacyService {
   private final AuditService audit;
   private final FirebaseAuth firebaseAuth;
   private final boolean deleteAuthUser;
+  private final String termsVersion;
+  private final String privacyVersion;
 
   public PrivacyService(
       Store store,
@@ -40,13 +42,33 @@ public class PrivacyService {
       ItemService items,
       AuditService audit,
       FirebaseAuth firebaseAuth,
-      @Value("${app.firebase.delete-auth-user}") boolean deleteAuthUser) {
+      @Value("${app.firebase.delete-auth-user}") boolean deleteAuthUser,
+      @Value("${app.legal.terms-version:2.0}") String termsVersion,
+      @Value("${app.legal.privacy-version:2.0}") String privacyVersion) {
     this.store = store;
     this.household = household;
     this.items = items;
     this.audit = audit;
     this.firebaseAuth = firebaseAuth;
     this.deleteAuthUser = deleteAuthUser;
+    this.termsVersion = termsVersion;
+    this.privacyVersion = privacyVersion;
+  }
+
+  /** Aceite vigente dos dois documentos, sem registro revogado. */
+  public boolean hasCurrentAcceptance(String uid) {
+    boolean terms = false;
+    boolean privacy = false;
+    for (QueryDocumentSnapshot doc : Store.awaitValue(store.consents(uid).get()).getDocuments()) {
+      if (!Store.bool(doc, "accepted", false) || Store.instant(doc, "revokedAt") != null) {
+        continue;
+      }
+      String type = Store.str(doc, "type");
+      String version = Store.str(doc, "version");
+      terms |= "TERMS_OF_USE".equals(type) && termsVersion.equals(version);
+      privacy |= "PRIVACY_POLICY".equals(type) && privacyVersion.equals(version);
+    }
+    return terms && privacy;
   }
 
   public List<Map<String, Object>> consents(String uid) {
@@ -83,6 +105,11 @@ public class PrivacyService {
     if (!doc.exists()) {
       throw ApiException.notFound("Consentimento não encontrado.");
     }
+    // Termos e política não são revogáveis: uma nova versão exige novo aceite.
+    if (!"OPTIONAL_COMMUNICATIONS".equals(Store.str(doc, "type"))) {
+      throw ApiException.badRequest(
+          "consent_not_revocable", "Este consentimento não pode ser revogado.");
+    }
     Store.awaitValue(ref.update("revokedAt", Store.ts(Instant.now())));
     audit.log("consent_revoked", uid, "consent:" + id, "ok");
     return consentView(Store.await(ref.get()));
@@ -116,7 +143,26 @@ public class PrivacyService {
               "name", Store.str(hh, "name"),
               "role", household.requireMember(uid).role(),
               "members", members));
-      out.put("items", items.loadItems(hid));
+      out.put(
+          "items",
+          items.loadItems(hid).stream()
+              .map(
+                  i ->
+                      Store.map(
+                          "id", i.id(),
+                          "name", i.name(),
+                          "category", i.category(),
+                          "quantityMilli", i.quantityMilli(),
+                          "unit", i.unit(),
+                          "priceCents", i.priceCents(),
+                          "bought", i.bought(),
+                          "includedInTotal", i.includedInTotal(),
+                          "recurring", i.recurring(),
+                          "favoriteId", i.favoriteId(),
+                          "version", i.version(),
+                          "createdAt", i.createdAt(),
+                          "updatedAt", i.updatedAt()))
+              .toList());
       out.put(
           "favorites",
           Store.awaitValue(store.favorites(hid).get()).getDocuments().stream()
@@ -137,7 +183,9 @@ public class PrivacyService {
                       Store.map(
                           "createdAt", Store.instant(d, "createdAt"),
                           "totalCents", Store.lng(d, "totalCents", 0),
-                          "itemCount", Store.lng(d, "itemCount", 0)))
+                          "itemCount", Store.lng(d, "itemCount", 0),
+                          "boughtCount", Store.lng(d, "boughtCount", 0),
+                          "items", d.get("items")))
               .toList());
     }
     out.put("consents", consents(uid));

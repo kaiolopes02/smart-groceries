@@ -75,7 +75,9 @@ absoluta.
 
 - Minimização: sem nome completo e sem e-mail no banco da aplicação.
 - Retenção com TTL: convites 24 h, compras 12 meses, auditoria 12 meses.
-- Consentimento registrado com tipo, versão, data e revogação.
+- Aceite de termos e política no primeiro uso, registrado com tipo, versão e data.
+- O backend exige o aceite vigente em `/api/**`, exceto nas rotas de privacidade e saúde.
+- Revogação permitida apenas para comunicações opcionais; nova versão legal exige novo aceite.
 - Eliminação em cascata com transferência de propriedade quando necessário.
 
 ## Cadeia de suprimentos

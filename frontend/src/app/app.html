@@ -1,4 +1,4 @@
-@if (signedIn()) {
+@if (signedIn() && !gateVisible()) {
   <header>
     <nav class="app-nav" aria-label="Navegação principal">
       <a class="brand" routerLink="/lista">
@@ -38,13 +38,23 @@
       <button type="button" class="small" (click)="resetSession()">Recomeçar sessão</button>
     </div>
   }
-  <router-outlet />
+  @if (gateVisible()) {
+    <app-legal-gate />
+  } @else {
+    <router-outlet />
+  }
 </main>
+
+<footer class="app-footer">
+  <a routerLink="/termos">Termos de uso</a>
+  <span aria-hidden="true">·</span>
+  <a routerLink="/privacidade">Privacidade e seus dados</a>
+</footer>
 
 <app-toast />
 <app-confirm-dialog />
 
-@if (signedIn()) {
+@if (signedIn() && !gateVisible()) {
   <nav class="tabbar" aria-label="Seções do app">
     @for (item of nav; track item.path) {
       <a [routerLink]="item.path" routerLinkActive="active">

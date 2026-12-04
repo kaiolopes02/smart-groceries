@@ -8,8 +8,8 @@ por família. Não há dados sensíveis, perfilamento, decisão automatizada ou 
 ## 2. Necessidade e proporcionalidade
 
 - **Necessidade:** identificar a conta, vincular à família, guardar itens e histórico.
-- **Minimização:** não guarda nome completo nem e-mail no banco da aplicação; o e-mail fica só no
-  provedor de identidade.
+- **Minimização:** não coleta e-mail, senha nem nome completo; a sessão é anônima e só o uid é
+  usado.
 - **Proporcionalidade:** o histórico existe para consulta e conferência; retido por 12 meses.
 - **Transparência:** política de privacidade e exportação de dados acessíveis na própria
   interface.

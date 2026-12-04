@@ -11,8 +11,8 @@ Prazos definidos por tipo de dado, com mecanismo de remoção automática quando
 | Convite | Firestore | 24 horas ou 5 usos | TTL e remoção ao esgotar |
 | Consentimento | Firestore | Enquanto a conta existir, com histórico | Exclusão de conta |
 | Auditoria pseudonimizada | Firestore | 12 meses | TTL em `expiresAt` |
-| E-mail e senha | Firebase Auth | Enquanto a conta existir | Exclusão do usuário |
-| Cache offline | IndexedDB do navegador | Até o próximo carregamento | Substituído a cada sincronização |
+| Sessão anônima (uid) | Firebase Auth | Enquanto a conta existir | Exclusão do usuário |
+| Cache offline | IndexedDB do navegador | Até a próxima sincronização | Substituído a cada carga; removido ao limpar os dados do navegador |
 
 ## Regras
 

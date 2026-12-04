@@ -67,7 +67,11 @@ auditLogs/{id}                       auditoria pseudonimizada (TTL 12 meses)
 2. Cada requisição envia `Authorization: Bearer <token>`.
 3. `AuthFilter` valida com `FirebaseTokenVerifier`, que verifica a revogação.
 4. O usuário fica no `SecurityContext`. Nenhuma sessão no servidor.
-5. No primeiro `GET /api/me`, o backend cria a família "Minha família" e o vínculo `OWNER`.
+5. Antes de liberar o app, o cliente confere o aceite de `TERMS_OF_USE` e `PRIVACY_POLICY` na
+   versão vigente. Sem aceite, o gate bloqueia as rotas do app e só as páginas legais abrem.
+6. O backend repete a checagem no `ConsentFilter` para toda rota `/api/`, exceto `/api/privacy/**`
+   e `/api/health`; sem aceite, responde `403 consent_required`.
+7. No primeiro `GET /api/me`, o backend cria a família "Minha família" e o vínculo `OWNER`.
 
 ### Autorização
 

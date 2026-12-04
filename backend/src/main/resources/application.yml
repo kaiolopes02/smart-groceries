@@ -29,6 +29,10 @@ app:
     require-email-verified: ${APP_REQUIRE_EMAIL_VERIFIED:false}
   audit:
     salt: ${APP_AUDIT_SALT:dev-only-salt-change-in-production}
+  legal:
+    enforce: ${APP_LEGAL_ENFORCE_CONSENT:true}
+    terms-version: ${APP_LEGAL_TERMS_VERSION:2.0}
+    privacy-version: ${APP_LEGAL_PRIVACY_VERSION:2.0}
   limits:
     max-items: ${APP_MAX_ITEMS:200}
     max-favorites: ${APP_MAX_FAVORITES:50}

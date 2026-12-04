@@ -16,7 +16,8 @@ banco: o backend é o único ponto de autorização.
 - Tempo real por SSE, com reconexão e sondagem de segurança.
 - PWA instalável, com retrato da lista em IndexedDB para consulta offline.
 - Nove temas, contraste WCAG 2.2 AA, navegação por teclado.
-- Direitos LGPD: acesso, portabilidade, consentimento, revogação e eliminação.
+- Direitos LGPD: aceite de termos e política no primeiro uso, acesso, portabilidade,
+  consentimento, revogação e eliminação.
 
 ## Arquitetura em uma tela
 
@@ -105,8 +106,32 @@ Variáveis de ambiente do backend:
 | `FIREBASE_CREDENTIALS_JSON` | Conteúdo da chave em variável de ambiente (usado no Render) |
 | `APP_CORS_ALLOWED_ORIGINS` | Origens permitidas, separadas por vírgula |
 | `APP_AUDIT_SALT` | Sal para pseudonimizar o uid na auditoria |
-| `PORT` | Porta HTTP (o Render injeta) |
+| `APP_LEGAL_ENFORCE_CONSENT` | `true` para exigir aceite de termos e política na API |
+| `APP_LEGAL_TERMS_VERSION` | Versão vigente dos termos (padrão `2.0`) |
+| `APP_LEGAL_PRIVACY_VERSION` | Versão vigente da política (padrão `2.0`) |
+| `FIREBASE_DELETE_AUTH_USER` | `true` para apagar a sessão anônima na exclusão de conta |
 | `APP_AUTH_MODE` | `firebase` em produção |
+| `PORT` | Porta HTTP (o Render injeta) |
+
+### Definir o `APP_AUDIT_SALT`
+
+O sal nunca vai para o repositório. Gere um valor aleatório e guarde como segredo:
+
+```powershell
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+[Convert]::ToHexString($bytes)
+```
+
+Desenvolvimento local:
+
+```powershell
+$env:APP_AUDIT_SALT='dev-salt-local'
+```
+
+Produção no Render: abra **Environment**, edite `APP_AUDIT_SALT` (está com `sync: false`) e cole
+o valor gerado. Não troque o sal sem necessidade: os hashes antigos deixam de ser correlacionáveis
+com os novos.
 
 Nunca versione a chave de conta de serviço. Use o gerenciador de segredos do provedor.
 

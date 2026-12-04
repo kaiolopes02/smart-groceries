@@ -1,0 +1,102 @@
+import { Component, inject, signal } from '@angular/core';
+import { ApiError } from '../core/api.service';
+import { ConsentService } from '../core/consent.service';
+import {
+  LEGAL_CONTACT,
+  LEGAL_CONTROLLER,
+  PRIVACY_VERSION,
+  TERMS_VERSION,
+} from '../core/legal';
+import { SessionService } from '../core/session.service';
+
+/** Bloqueia o app até o titular aceitar os termos e a política vigentes. */
+@Component({
+  selector: 'app-legal-gate',
+  template: `
+    <section class="section legal-gate" aria-labelledby="legal-gate-title">
+      @if (!consent.required()) {
+        <p class="muted" role="status">Verificando seus consentimentos…</p>
+      } @else {
+        <p class="small muted">Antes de começar</p>
+        <h1 id="legal-gate-title">Leia e aceite para usar o Smart Groceries</h1>
+        <p>
+          O app usa uma sessão anônima e guarda sua lista, favoritos, histórico e os registros de
+          consentimento para operar o serviço. Não pedimos e-mail, senha nem nome completo.
+        </p>
+        <ul>
+          <li>Os dados da família são compartilhados com os membros dela.</li>
+          <li>Você pode baixar, corrigir e excluir seus dados na página de privacidade.</li>
+          <li>Comunicações opcionais dependem de consentimento e podem ser revogadas.</li>
+        </ul>
+        <p>
+          Leia os
+          <a href="/termos" target="_blank" rel="noopener">Termos de uso (v{{ termsVersion }})</a>
+          e a
+          <a href="/privacidade" target="_blank" rel="noopener">
+            Política de privacidade (v{{ privacyVersion }})
+          </a>
+          antes de continuar.
+        </p>
+        <p class="small muted">
+          Controlador: {{ controller }} · Encarregado de dados: {{ controller }} ·
+          <a href="mailto:{{ contact }}">{{ contact }}</a>
+        </p>
+        <label class="check">
+          <input type="checkbox" [checked]="agreed()" (change)="toggle($event)" />
+          <span>Li e aceito os Termos de uso e a Política de privacidade.</span>
+        </label>
+        @if (error()) {
+          <p class="alert" role="alert">{{ error() }}</p>
+        }
+        <div class="row">
+          <button
+            class="primary"
+            type="button"
+            [disabled]="!agreed() || busy()"
+            (click)="accept()"
+          >
+            {{ busy() ? 'Registrando…' : 'Aceitar e continuar' }}
+          </button>
+        </div>
+      }
+    </section>
+  `,
+})
+export class LegalGateComponent {
+  protected readonly consent = inject(ConsentService);
+  private readonly session = inject(SessionService);
+
+  protected readonly termsVersion = TERMS_VERSION;
+  protected readonly privacyVersion = PRIVACY_VERSION;
+  protected readonly controller = LEGAL_CONTROLLER;
+  protected readonly contact = LEGAL_CONTACT;
+
+  protected readonly agreed = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+
+  protected toggle(event: Event): void {
+    this.agreed.set((event.target as HTMLInputElement).checked);
+  }
+
+  protected async accept(): Promise<void> {
+    if (!this.agreed() || this.busy() || !this.consent.required()) {
+      return;
+    }
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await this.consent.accept();
+      await this.session.load();
+      this.consent.markReady();
+    } catch (error) {
+      this.error.set(
+        error instanceof ApiError
+          ? error.message
+          : 'Não foi possível registrar o aceite. Tente novamente.',
+      );
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

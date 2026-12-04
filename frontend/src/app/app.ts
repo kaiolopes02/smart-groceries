@@ -1,15 +1,17 @@
-import { Component, computed, effect, inject } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { ApiService } from './core/api.service';
 import { AuthService } from './core/auth.service';
 import { BootScreenService } from './core/boot-screen.service';
+import { ConsentService } from './core/consent.service';
 import { RealtimeService } from './core/realtime.service';
 import { SessionService } from './core/session.service';
 import { SyncService } from './core/sync.service';
 import { ThemeService } from './core/theme.service';
 import { ConfirmDialogComponent } from './shared/confirm-dialog';
 import { IconComponent, IconName } from './shared/icon';
+import { LegalGateComponent } from './shared/legal-gate';
 import { ToastComponent } from './shared/toast';
 
 @Component({
@@ -21,6 +23,7 @@ import { ToastComponent } from './shared/toast';
     IconComponent,
     ToastComponent,
     ConfirmDialogComponent,
+    LegalGateComponent,
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',
@@ -29,12 +32,15 @@ export class App {
   private readonly auth = inject(AuthService);
   private readonly session = inject(SessionService);
   private readonly realtime = inject(RealtimeService);
+  private readonly sync = inject(SyncService);
+  private readonly consent = inject(ConsentService);
   private readonly router = inject(Router);
   protected readonly theme = inject(ThemeService);
   private lastFocusUrl = '';
   protected readonly authError = this.auth.error;
   protected readonly sessionError = this.session.error;
   protected readonly waking = inject(ApiService).waking;
+  protected readonly legalRoute = signal(this.isLegalUrl(this.router.url));
 
   /** Combina as duas fontes: erro de login e erro ao carregar o perfil. */
   protected readonly fatalError = computed(() => this.authError() || this.sessionError());
@@ -45,7 +51,17 @@ export class App {
 
   constructor() {
     inject(BootScreenService).start();
-    inject(SyncService).start();
+    effect(() => {
+      if (this.signedIn()) {
+        void this.consent.check();
+      }
+    });
+    effect(() => {
+      // A fila offline só roda depois do aceite e com sessão ativa.
+      if (this.signedIn() && this.consent.ready()) {
+        this.sync.start();
+      }
+    });
     effect(() => {
       // Só abre o SSE quando há usuário e família; fecha ao sair.
       if (this.signedIn() && this.hasHousehold()) {
@@ -57,7 +73,14 @@ export class App {
     // SPA não move o foco sozinha: leitor de tela continua no link anterior.
     this.router.events
       .pipe(filter((event) => event instanceof NavigationEnd))
-      .subscribe(() => this.focusContent());
+      .subscribe(() => {
+        this.legalRoute.set(this.isLegalUrl(this.router.url));
+        this.focusContent();
+      });
+  }
+
+  private isLegalUrl(url: string): boolean {
+    return url.startsWith('/termos') || url.startsWith('/privacidade');
   }
 
   private focusContent(): void {
@@ -84,6 +107,10 @@ export class App {
 
   protected readonly signedIn = computed(() => this.auth.user() !== null);
   protected readonly hasHousehold = computed(() => this.session.profile()?.household != null);
+  /** Bloqueia o app até o aceite, exceto nas próprias páginas legais. */
+  protected readonly gateVisible = computed(
+    () => this.signedIn() && !this.consent.ready() && !this.legalRoute(),
+  );
   protected readonly realtimeStatus = this.realtime.status;
 
   protected readonly nav: { path: string; label: string; short: string; icon: IconName }[] = [

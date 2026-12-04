@@ -1,5 +1,11 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import {
+  LEGAL_CONTACT,
+  LEGAL_CONTROLLER,
+  LEGAL_UPDATED_AT,
+  TERMS_VERSION,
+} from '../core/legal';
 
 @Component({
   selector: 'app-legal',
@@ -7,20 +13,26 @@ import { RouterLink } from '@angular/router';
   template: `
     <article class="legal">
       <h1>Termos de uso</h1>
-      <p class="small muted">Versão 1.1 · vigente desde 29 de novembro de 2026.</p>
+      <p class="small muted">Versão {{ termsVersion }} · vigente desde {{ updatedAt }}.</p>
 
       <h2>1. O serviço</h2>
       <p>
         O Smart Groceries é uma lista de compras e despensa familiar compartilhada. O serviço é
-        fornecido como está, sem garantia de disponibilidade contínua. O plano gratuito pode ter
-        limitações de desempenho, de tempo real e de conexão.
+        fornecido no estado em que se encontra, sem garantia de disponibilidade contínua. O plano
+        gratuito pode ter limitações de desempenho, de tempo real e de conexão. Nada nestes termos
+        limita direitos do consumidor previstos no Código de Defesa do Consumidor.
       </p>
 
-      <h2>2. Sessão e dispositivo</h2>
+      <h2>2. Sessão, dispositivo e aceite</h2>
       <p>
         A entrada é feita por uma sessão anônima criada no navegador. Não há cadastro, senha nem
         e-mail. Quem usa o dispositivo tem acesso à sessão. Limpar os dados do navegador apaga a
         sessão e o acesso à lista. Baixe seus dados na página de privacidade antes de limpar.
+      </p>
+      <p>
+        Para usar o app você precisa ler e aceitar a versão vigente destes termos e da Política de
+        Privacidade. O aceite fica registrado com data e versão. Mudanças materiais exigem novo
+        aceite no próximo acesso.
       </p>
 
       <h2>3. Família e convites</h2>
@@ -50,7 +62,9 @@ import { RouterLink } from '@angular/router';
       <h2>6. Privacidade</h2>
       <p>
         O tratamento de dados pessoais segue a Lei 13.709/2018 (LGPD) e está descrito na
-        <a routerLink="/privacidade">Política de Privacidade</a>.
+        <a routerLink="/privacidade">Política de Privacidade</a>. O controlador é
+        {{ controller }}. Pedidos e dúvidas sobre dados pessoais devem ser enviados para
+        <a href="mailto:{{ contact }}">{{ contact }}</a>.
       </p>
 
       <h2>7. Encerramento</h2>
@@ -61,16 +75,27 @@ import { RouterLink } from '@angular/router';
 
       <h2>8. Alterações</h2>
       <p>
-        Estes termos podem mudar. A versão vigente fica publicada nesta página. O uso contínuo
-        depois de uma alteração vale como aceite da nova versão.
+        Estes termos podem mudar. A versão vigente fica publicada nesta página. Mudanças materiais
+        serão avisadas no app e exigirão novo aceite; o uso contínuo não substitui o aceite.
       </p>
 
-      <h2>9. Contato</h2>
+      <h2>9. Idade mínima</h2>
       <p>
-        Dúvidas sobre estes termos ou sobre dados pessoais devem ser enviadas ao responsável pelo
-        projeto.
+        O serviço é destinado a maiores de 18 anos. Menores devem usar o app apenas com assistência
+        de responsável legal, que assume estes termos.
+      </p>
+
+      <h2>10. Contato</h2>
+      <p>
+        Dúvidas sobre estes termos ou sobre dados pessoais:
+        <a href="mailto:{{ contact }}">{{ contact }}</a>.
       </p>
     </article>
   `,
 })
-export class LegalPage {}
+export class LegalPage {
+  protected readonly termsVersion = TERMS_VERSION;
+  protected readonly updatedAt = LEGAL_UPDATED_AT;
+  protected readonly controller = LEGAL_CONTROLLER;
+  protected readonly contact = LEGAL_CONTACT;
+}

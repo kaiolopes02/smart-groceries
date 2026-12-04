@@ -507,7 +507,8 @@ paths:
   /api/privacy/consents/{id}/revoke:
     post:
       tags: [privacidade]
-      summary: Revoga consentimento
+      summary: Revoga consentimento de comunicações opcionais
+      description: Termos de uso e política de privacidade não são revogáveis; uma nova versão exige novo aceite.
       parameters:
         - name: id
           in: path

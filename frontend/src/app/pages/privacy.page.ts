@@ -5,6 +5,13 @@ import { ApiError, ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { ConfirmService } from '../core/confirm.service';
 import { dateLabel } from '../core/format';
+import {
+  COMMUNICATIONS_VERSION,
+  LEGAL_CONTACT,
+  LEGAL_CONTROLLER,
+  LEGAL_UPDATED_AT,
+  PRIVACY_VERSION,
+} from '../core/legal';
 import { Consent } from '../core/models';
 import { NoticeService } from '../core/notice.service';
 import { SessionService } from '../core/session.service';
@@ -17,7 +24,16 @@ import { SessionService } from '../core/session.service';
 
     <section class="section legal">
       <h2>Política de privacidade</h2>
-      <p class="small muted">Versão 1.1 · vigente desde 29 de novembro de 2026.</p>
+      <p class="small muted">
+        Versão {{ privacyVersion }} · vigente desde {{ updatedAt }}.
+      </p>
+
+      <h2>Quem trata seus dados</h2>
+      <p>
+        Controlador: <strong>{{ controller }}</strong>. Encarregado de dados: {{ controller }}.
+        Contato para privacidade e pedidos LGPD:
+        <a href="mailto:{{ contact }}">{{ contact }}</a>. Respondemos em até 15 dias.
+      </p>
 
       <h2>O que guardamos</h2>
       <ul>
@@ -30,26 +46,88 @@ import { SessionService } from '../core/session.service';
         A sessão é anônima. Não guardamos e-mail, senha nem nome completo. O Firebase Authentication
         mantém apenas o identificador da sessão no navegador.
       </p>
+
+      <h2>Para que usamos e base legal</h2>
+      <ul>
+        <li>
+          <strong>Execução do contrato (art. 7º, V):</strong> sessão, família, lista, favoritos,
+          histórico e convites, porque sem esses dados o serviço não funciona.
+        </li>
+        <li>
+          <strong>Obrigação legal (art. 7º, II):</strong> registros de consentimento, para provar o
+          aceite e a revogação.
+        </li>
+        <li>
+          <strong>Legítimo interesse (art. 7º, IX):</strong> auditoria de segurança pseudonimizada.
+          O teste de balanceamento está documentado no repositório.
+        </li>
+        <li>
+          <strong>Consentimento (art. 7º, I):</strong> comunicações opcionais. Você pode revogar a
+          qualquer momento sem perder o serviço.
+        </li>
+      </ul>
+
+      <h2>Compartilhamento</h2>
       <p>
-        Os dados da família são compartilhados com os membros dela. Os dados ficam no Firestore em
-        <strong>southamerica-east1 (São Paulo)</strong>. Provedores de infraestrutura, como Render e
-        Google, podem processar dados fora do Brasil apenas para operar o serviço.
+        Os dados da família são compartilhados com os membros dela. O Firestore fica em
+        <strong>southamerica-east1 (São Paulo)</strong>. Google (Firestore e Authentication) e
+        Render (hospedagem) atuam como operadores. Não vendemos dados e não há publicidade.
       </p>
+
+      <h2>Transferência internacional</h2>
       <p>
-        A base legal é a execução do contrato (art. 7º, V, LGPD) para os dados necessários ao
-        serviço, e o consentimento para comunicações opcionais.
+        A hospedagem pode estar fora do Brasil e o Firebase Authentication é global. A transferência
+        é necessária para executar o contrato (art. 33, II) e segue as cláusulas contratuais dos
+        provedores. Os documentos de aplicação ficam na região de São Paulo.
       </p>
+
+      <h2>Retenção</h2>
       <p>
-        O histórico de compras e a auditoria ficam por cerca de 12 meses. Convites expirados são
-        removidos automaticamente pelo TTL do Firestore.
+        Perfil, família, lista e favoritos ficam enquanto a conta existir. Compras ficam por 12
+        meses. Auditoria pseudonimizada fica por 12 meses. Convites expiram em 24 horas ou após 5
+        usos. Consentimentos ficam enquanto a conta existir; a exclusão da conta remove os registros.
       </p>
+
+      <h2>Seus direitos</h2>
+      <p>Você pode pedir, a qualquer momento:</p>
+      <ul>
+        <li>confirmação de que tratamos seus dados e acesso a eles;</li>
+        <li>correção de dados incompletos ou desatualizados;</li>
+        <li>anonimização, bloqueio ou eliminação de dados desnecessários ou excessivos;</li>
+        <li>portabilidade em formato legível por máquina;</li>
+        <li>eliminação dos dados tratados com consentimento;</li>
+        <li>informação sobre compartilhamento e sobre a possibilidade de não consentir;</li>
+        <li>revogação do consentimento, sem prejuízo do serviço.</li>
+      </ul>
       <p>
-        Você pode pedir acesso, correção, portabilidade e eliminação a qualquer momento nesta
-        página. Dúvidas e pedidos devem ser dirigidos ao responsável pelo projeto.
+        Acesso, correção, portabilidade e eliminação estão nesta página. Para os demais pedidos, use
+        o contato acima. Você também pode reclamar à ANPD.
       </p>
+
+      <h2>Segurança e incidentes</h2>
+      <p>
+        Usamos HTTPS, sessão sem cookies de autenticação, autorização no servidor, regras de banco
+        que negam acesso do cliente, limite de requisições e auditoria pseudonimizada. Em incidente
+        relevante, comunicamos a ANPD e os titulares afetados conforme o art. 48 da LGPD.
+      </p>
+
+      <h2>Cookies e armazenamento local</h2>
       <p>
         No navegador, guardamos a sessão do Firebase e o retrato da lista em IndexedDB, e o tema e a
-        ordenação em localStorage. Não usamos anúncios, rastreamento nem cookies de terceiros.
+        ordenação em localStorage. Esses recursos são necessários para autenticação, preferência e
+        uso offline. Não usamos anúncios, rastreamento nem cookies de terceiros.
+      </p>
+
+      <h2>Menores e decisões automatizadas</h2>
+      <p>
+        O serviço não é dirigido a menores de 18 anos. Não há perfilamento, decisão automatizada
+        com efeitos jurídicos nem tratamento de dados sensíveis.
+      </p>
+
+      <h2>Alterações</h2>
+      <p>
+        Mudanças materiais geram nova versão e novo aceite no próximo acesso. A versão vigente fica
+        publicada nesta página.
       </p>
     </section>
 
@@ -71,7 +149,7 @@ import { SessionService } from '../core/session.service';
                     }
                   </div>
                 </div>
-                @if (!consent.revokedAt) {
+                @if (!consent.revokedAt && consent.type === 'OPTIONAL_COMMUNICATIONS') {
                   <button type="button" (click)="revoke(consent)" [disabled]="busy()">
                     Revogar
                   </button>
@@ -140,6 +218,10 @@ export class PrivacyPage {
   protected readonly busy = signal(false);
   protected readonly confirmText = signal('');
   protected readonly dateLabel = dateLabel;
+  protected readonly privacyVersion = PRIVACY_VERSION;
+  protected readonly updatedAt = LEGAL_UPDATED_AT;
+  protected readonly controller = LEGAL_CONTROLLER;
+  protected readonly contact = LEGAL_CONTACT;
 
   private static readonly LABELS: Record<string, string> = {
     TERMS_OF_USE: 'Termos de uso',
@@ -173,7 +255,7 @@ export class PrivacyPage {
     await this.run(async () => {
       await this.api.post('/api/privacy/consents', {
         type: 'OPTIONAL_COMMUNICATIONS',
-        version: '1.0',
+        version: COMMUNICATIONS_VERSION,
         accepted: true,
       });
       this.notices.info('Consentimento registrado.');

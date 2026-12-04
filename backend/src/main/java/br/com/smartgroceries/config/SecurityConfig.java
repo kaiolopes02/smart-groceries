@@ -1,6 +1,7 @@
 package br.com.smartgroceries.config;
 
 import br.com.smartgroceries.security.AuthFilter;
+import br.com.smartgroceries.web.ConsentFilter;
 import br.com.smartgroceries.web.RateLimitFilter;
 import java.util.Arrays;
 import java.util.List;
@@ -25,6 +26,7 @@ public class SecurityConfig {
       HttpSecurity http,
       AuthFilter authFilter,
       RateLimitFilter rateLimitFilter,
+      ConsentFilter consentFilter,
       @Value("${app.csp.connect-extra:}") String cspConnectExtra)
       throws Exception {
     http.csrf(csrf -> csrf.disable())
@@ -78,7 +80,8 @@ public class SecurityConfig {
                     .httpStrictTransportSecurity(
                         h -> h.includeSubDomains(true).maxAgeInSeconds(31_536_000)))
         .addFilterBefore(authFilter, UsernamePasswordAuthenticationFilter.class)
-        .addFilterAfter(rateLimitFilter, AuthFilter.class);
+        .addFilterAfter(rateLimitFilter, AuthFilter.class)
+        .addFilterAfter(consentFilter, RateLimitFilter.class);
     return http.build();
   }
 

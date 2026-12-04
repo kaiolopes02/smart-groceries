@@ -15,6 +15,9 @@ app:
     project-id: demo-smart-groceries
   audit:
     salt: test-salt
+  legal:
+    # O filtro de consentimento tem teste próprio; os demais ITs focam em seus domínios.
+    enforce: false
 
 logging:
   level:

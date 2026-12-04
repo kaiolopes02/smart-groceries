@@ -18,5 +18,7 @@ services:
         sync: false
       - key: APP_AUDIT_SALT
         sync: false
+      - key: FIREBASE_DELETE_AUTH_USER
+        value: 'true'
       - key: FIREBASE_CREDENTIALS_JSON
         sync: false
