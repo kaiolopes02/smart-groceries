@@ -2,7 +2,14 @@ import { Component, ElementRef, inject, signal, viewChild } from '@angular/core'
 import { FormsModule } from '@angular/forms';
 import { ApiError, ApiService } from '../core/api.service';
 import { ConfirmService } from '../core/confirm.service';
-import { brl, centsFromReais, quantityLabel, reaisInput } from '../core/format';
+import {
+  brl,
+  centsFromReais,
+  parseDecimal,
+  quantityField,
+  quantityLabel,
+  reaisText,
+} from '../core/format';
 import { CATEGORIES, CATEGORY_LABEL, Category, Favorite, UNITS, Unit } from '../core/models';
 import { NoticeService } from '../core/notice.service';
 import { IconComponent } from '../shared/icon';
@@ -10,9 +17,9 @@ import { IconComponent } from '../shared/icon';
 interface FavoriteInput {
   name: string;
   category: Category;
-  quantity: number;
+  quantity: string;
   unit: Unit;
-  priceCents: number;
+  price: string;
 }
 
 @Component({
@@ -60,16 +67,20 @@ interface FavoriteInput {
               </select>
             </div>
             <div>
-              <label for="fav-quantity">Quantidade</label>
+              <label for="fav-quantity">{{
+                draft.unit === 'KG' ? 'Peso (kg)' : 'Quantidade'
+              }}</label>
               <input
                 id="fav-quantity"
                 name="quantity"
-                type="number"
+                type="text"
                 inputmode="decimal"
-                min="0.001"
-                step="0.001"
+                autocomplete="off"
                 [(ngModel)]="draft.quantity"
               />
+              @if (draft.unit === 'KG') {
+                <p class="small muted flush">Ex.: 0,724 kg = 724 g</p>
+              }
             </div>
             <div>
               <label for="fav-unit">Unidade</label>
@@ -80,16 +91,16 @@ interface FavoriteInput {
               </select>
             </div>
             <div>
-              <label for="fav-price">Preço (R$)</label>
+              <label for="fav-price">{{
+                draft.unit === 'KG' ? 'Preço por kg (R$)' : 'Preço (R$)'
+              }}</label>
               <input
                 id="fav-price"
                 name="price"
-                type="number"
+                type="text"
                 inputmode="decimal"
-                min="0"
-                step="0.01"
-                [ngModel]="reaisInput(draft.priceCents)"
-                (ngModelChange)="draft.priceCents = centsFromReais($event)"
+                autocomplete="off"
+                [(ngModel)]="draft.price"
               />
             </div>
           </div>
@@ -111,28 +122,32 @@ interface FavoriteInput {
                 <input id="e-name" name="eName" required [(ngModel)]="editDraft.name" />
               </div>
               <div>
-                <label for="e-quantity">Quantidade</label>
+                <label for="e-quantity">{{
+                  editDraft.unit === 'KG' ? 'Peso (kg)' : 'Quantidade'
+                }}</label>
                 <input
                   id="e-quantity"
                   name="eQuantity"
-                  type="number"
+                  type="text"
                   inputmode="decimal"
-                  min="0.001"
-                  step="0.001"
+                  autocomplete="off"
                   [(ngModel)]="editDraft.quantity"
                 />
+                @if (editDraft.unit === 'KG') {
+                  <p class="small muted flush">Ex.: 0,724 kg = 724 g</p>
+                }
               </div>
               <div>
-                <label for="e-price">Preço (R$)</label>
+                <label for="e-price">{{
+                  editDraft.unit === 'KG' ? 'Preço por kg (R$)' : 'Preço (R$)'
+                }}</label>
                 <input
                   id="e-price"
                   name="ePrice"
-                  type="number"
+                  type="text"
                   inputmode="decimal"
-                  min="0"
-                  step="0.01"
-                  [ngModel]="reaisInput(editDraft.priceCents)"
-                  (ngModelChange)="editDraft.priceCents = centsFromReais($event)"
+                  autocomplete="off"
+                  [(ngModel)]="editDraft.price"
                 />
               </div>
               <div class="row">
@@ -194,8 +209,6 @@ export class FavoritesPage {
   protected readonly label = CATEGORY_LABEL;
   protected readonly brl = brl;
   protected readonly quantityLabel = quantityLabel;
-  protected readonly centsFromReais = centsFromReais;
-  protected readonly reaisInput = reaisInput;
 
   protected draft: FavoriteInput = this.empty();
   protected editDraft: FavoriteInput = this.empty();
@@ -205,7 +218,23 @@ export class FavoritesPage {
   }
 
   private empty(): FavoriteInput {
-    return { name: '', category: 'ALIMENTOS', quantity: 1, unit: 'UN', priceCents: 0 };
+    return { name: '', category: 'ALIMENTOS', quantity: '1', unit: 'UN', price: '' };
+  }
+
+  private quantityFromText(text: string): number | null {
+    const parsed = parseDecimal(text);
+    if (parsed === null) {
+      return 1;
+    }
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }
+
+  private priceFromText(text: string): number | null {
+    const parsed = parseDecimal(text);
+    if (parsed === null) {
+      return 0;
+    }
+    return Number.isFinite(parsed) && parsed >= 0 ? centsFromReais(parsed) : null;
   }
 
   protected async load(): Promise<void> {
@@ -226,8 +255,24 @@ export class FavoritesPage {
       return;
     }
     this.nameError.set('');
+    const quantity = this.quantityFromText(this.draft.quantity);
+    if (quantity === null) {
+      this.notices.error('Quantidade inválida. Use números, como 0,724.');
+      return;
+    }
+    const priceCents = this.priceFromText(this.draft.price);
+    if (priceCents === null) {
+      this.notices.error('Preço inválido. Use números, como 5,99.');
+      return;
+    }
     await this.run(async () => {
-      await this.api.post('/api/favorites', { ...this.draft, name: this.draft.name.trim() });
+      await this.api.post('/api/favorites', {
+        name: this.draft.name.trim(),
+        category: this.draft.category,
+        quantity,
+        unit: this.draft.unit,
+        priceCents,
+      });
       this.draft = this.empty();
     });
   }
@@ -237,9 +282,9 @@ export class FavoritesPage {
     this.editDraft = {
       name: favorite.name,
       category: favorite.category,
-      quantity: favorite.quantityMilli / 1000,
+      quantity: quantityField(favorite.quantityMilli),
       unit: favorite.unit,
-      priceCents: favorite.priceCents,
+      price: reaisText(favorite.priceCents),
     };
   }
 
@@ -248,10 +293,23 @@ export class FavoritesPage {
       this.notices.error('Informe o nome do favorito.');
       return;
     }
+    const quantity = this.quantityFromText(this.editDraft.quantity);
+    if (quantity === null) {
+      this.notices.error('Quantidade inválida. Use números, como 0,724.');
+      return;
+    }
+    const priceCents = this.priceFromText(this.editDraft.price);
+    if (priceCents === null) {
+      this.notices.error('Preço inválido. Use números, como 5,99.');
+      return;
+    }
     await this.run(async () => {
       await this.api.patch(`/api/favorites/${favorite.id}`, {
-        ...this.editDraft,
         name: this.editDraft.name.trim(),
+        category: this.editDraft.category,
+        quantity,
+        unit: this.editDraft.unit,
+        priceCents,
       });
       this.editing.set(null);
     });

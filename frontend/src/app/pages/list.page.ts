@@ -11,7 +11,14 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ApiError, ApiService } from '../core/api.service';
 import { ConfirmService } from '../core/confirm.service';
-import { brl, centsFromReais, quantityLabel, reaisInput } from '../core/format';
+import {
+  brl,
+  centsFromReais,
+  parseDecimal,
+  quantityField,
+  quantityLabel,
+  reaisText,
+} from '../core/format';
 import { readLocal, writeLocal } from '../core/storage';
 import {
   CATEGORIES,
@@ -42,6 +49,20 @@ interface ListResponse {
   summary: Summary;
 }
 
+/** Formulário: quantidade e preço ficam em texto para aceitar vírgula. */
+interface ItemForm {
+  name: string;
+  category: Category;
+  quantity: string;
+  unit: Unit;
+  price: string;
+  recurring: boolean;
+  bought?: boolean;
+  includedInTotal?: boolean;
+  version?: number;
+  clientRequestId?: string;
+}
+
 @Component({
   selector: 'app-list',
   imports: [FormsModule, IconComponent],
@@ -66,6 +87,10 @@ export class ListPage {
   protected readonly filtersOpen = signal(false);
   protected readonly nameError = signal('');
   protected readonly editNameError = signal('');
+  protected readonly quantityError = signal('');
+  protected readonly priceError = signal('');
+  protected readonly editQuantityError = signal('');
+  protected readonly editPriceError = signal('');
   protected readonly activeFilters = computed(
     () => (this.search().trim() ? 1 : 0) + (this.categoryFilter() !== 'TODAS' ? 1 : 0),
   );
@@ -87,11 +112,10 @@ export class ListPage {
   protected readonly label = CATEGORY_LABEL;
   protected readonly brl = brl;
   protected readonly quantityLabel = quantityLabel;
-  protected readonly reaisInput = reaisInput;
   protected readonly subtotal = subtotalCents;
 
-  protected draft: ItemInput = this.emptyDraft();
-  protected editDraft: ItemInput = this.emptyDraft();
+  protected draft: ItemForm = this.emptyDraft();
+  protected editDraft: ItemForm = this.emptyDraft();
   protected draftTouched = false;
 
   private readonly favorites = signal<Favorite[]>([]);
@@ -187,26 +211,73 @@ export class ListPage {
     writeLocal(SORT_KEY, order);
   }
 
-  protected emptyDraft(): ItemInput {
+  protected emptyDraft(): ItemForm {
     return {
       name: '',
       category: 'ALIMENTOS',
-      quantity: 1,
+      quantity: '',
       unit: 'UN',
-      priceCents: 0,
+      price: '',
       recurring: false,
       clientRequestId: crypto.randomUUID(),
     };
   }
 
-  protected priceChange(target: 'draft' | 'edit', value: string | number | null): void {
-    const cents = centsFromReais(value);
-    if (target === 'draft') {
-      this.draft.priceCents = cents;
-      this.draftTouched = true;
-    } else {
-      this.editDraft.priceCents = cents;
+  /** Limpa os campos de escrita e mantém a unidade e a categoria escolhidas. */
+  private resetDraft(): void {
+    const { category, unit } = this.draft;
+    this.draft = { ...this.emptyDraft(), category, unit };
+    this.draftTouched = false;
+    this.quantityError.set('');
+    this.priceError.set('');
+    setTimeout(() => this.newNameInput()?.nativeElement.focus(), 0);
+  }
+
+  private quantityFromText(text: string): number | null {
+    const parsed = parseDecimal(text);
+    if (parsed === null) {
+      return 1;
     }
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }
+
+  private priceFromText(text: string): number | null {
+    const parsed = parseDecimal(text);
+    if (parsed === null) {
+      return 0;
+    }
+    return Number.isFinite(parsed) && parsed >= 0 ? centsFromReais(parsed) : null;
+  }
+
+  /** Prévia da conta do item, escondida enquanto o preço estiver vazio. */
+  protected draftPreview(): string {
+    const priceCents = this.priceFromText(this.draft.price);
+    const quantity = this.quantityFromText(this.draft.quantity);
+    if (priceCents === null || priceCents <= 0 || quantity === null) {
+      return '';
+    }
+    const quantityMilli = Math.round(quantity * 1000);
+    const unitLabel = this.draft.unit === 'KG' ? 'kg' : 'un';
+    const quantityText =
+      this.draft.unit === 'KG'
+        ? `${quantityField(quantityMilli)} kg`
+        : quantityLabel(quantityMilli, 'UN');
+    return `${quantityText} × ${brl(priceCents)}/${unitLabel} = ${brl(
+      subtotalCents(priceCents, quantityMilli),
+    )}`;
+  }
+
+  /** Explica o peso em kg e em gramas enquanto o usuário digita. */
+  protected weightHint(): string {
+    if (this.draft.unit !== 'KG') {
+      return '';
+    }
+    const quantity = parseDecimal(this.draft.quantity);
+    if (quantity === null || !Number.isFinite(quantity) || quantity <= 0) {
+      return 'Ex.: 0,724 kg = 724 g';
+    }
+    const grams = Math.round(quantity * 1000);
+    return `${quantityField(grams)} kg = ${grams} g`;
   }
 
   protected async load(showSpinner = true): Promise<void> {
@@ -246,12 +317,31 @@ export class ListPage {
       return;
     }
     this.nameError.set('');
-    const input = this.withSuggestion({ ...this.draft, name });
+    this.quantityError.set('');
+    this.priceError.set('');
+    const quantity = this.quantityFromText(this.draft.quantity);
+    if (quantity === null) {
+      this.quantityError.set('Use números, como 0,724.');
+      return;
+    }
+    const priceCents = this.priceFromText(this.draft.price);
+    if (priceCents === null) {
+      this.priceError.set('Use números, como 5,99.');
+      return;
+    }
+    const input = this.withSuggestion({
+      name,
+      category: this.draft.category,
+      quantity,
+      unit: this.draft.unit,
+      priceCents,
+      recurring: this.draft.recurring,
+      clientRequestId: this.draft.clientRequestId ?? crypto.randomUUID(),
+    });
     await this.run(
       async () => {
         await this.api.post('/api/items', input);
-        this.draft = this.emptyDraft();
-        this.draftTouched = false;
+        this.resetDraft();
       },
       async () => {
         const local: Item = {
@@ -263,7 +353,7 @@ export class ListPage {
           priceCents: input.priceCents,
           bought: false,
           includedInTotal: true,
-          recurring: false,
+          recurring: input.recurring ?? false,
           favoriteId: null,
           version: 1,
           createdAt: new Date().toISOString(),
@@ -271,8 +361,7 @@ export class ListPage {
           updatedBy: this.session.profile()?.uid ?? '',
         };
         this.setLocalItems([...this.items(), local]);
-        this.draft = this.emptyDraft();
-        this.draftTouched = false;
+        this.resetDraft();
         await this.sync.enqueue({
           method: 'POST',
           path: '/api/items',
@@ -312,13 +401,15 @@ export class ListPage {
   protected startEdit(item: Item): void {
     this.lastFocus = document.activeElement as HTMLElement | null;
     this.editNameError.set('');
+    this.editQuantityError.set('');
+    this.editPriceError.set('');
     this.editing.set(item);
     this.editDraft = {
       name: item.name,
       category: item.category,
-      quantity: item.quantityMilli / 1000,
+      quantity: quantityField(item.quantityMilli),
       unit: item.unit,
-      priceCents: item.priceCents,
+      price: reaisText(item.priceCents),
       bought: item.bought,
       includedInTotal: item.includedInTotal,
       recurring: item.recurring,
@@ -343,7 +434,29 @@ export class ListPage {
       this.editNameInput()?.nativeElement.focus();
       return;
     }
-    const body = { ...this.editDraft, name };
+    this.editQuantityError.set('');
+    this.editPriceError.set('');
+    const quantity = this.quantityFromText(this.editDraft.quantity);
+    if (quantity === null) {
+      this.editQuantityError.set('Use números, como 0,724.');
+      return;
+    }
+    const priceCents = this.priceFromText(this.editDraft.price);
+    if (priceCents === null) {
+      this.editPriceError.set('Use números, como 5,99.');
+      return;
+    }
+    const body: ItemInput = {
+      name,
+      category: this.editDraft.category,
+      quantity,
+      unit: this.editDraft.unit,
+      priceCents,
+      bought: this.editDraft.bought,
+      includedInTotal: this.editDraft.includedInTotal,
+      recurring: this.editDraft.recurring,
+      version: this.editDraft.version,
+    };
     await this.run(
       async () => {
         await this.api.patch(`/api/items/${item.id}`, body);
@@ -355,9 +468,9 @@ export class ListPage {
           ...item,
           name,
           category: body.category,
-          quantityMilli: Math.round(body.quantity * 1000),
+          quantityMilli: Math.round(quantity * 1000),
           unit: body.unit,
-          priceCents: body.priceCents,
+          priceCents,
           includedInTotal: body.includedInTotal ?? item.includedInTotal,
         };
         this.setLocalItems(
@@ -367,7 +480,7 @@ export class ListPage {
         this.restoreFocus(item.name);
         if (item.id.startsWith('local-')) {
           // A criação ainda está na fila: corrige o corpo sem perder o clientRequestId.
-          await this.sync.updateItemWrite(item.id, body as Record<string, unknown>);
+          await this.sync.updateItemWrite(item.id, body as unknown as Record<string, unknown>);
         } else {
           await this.sync.enqueue({
             method: 'PATCH',

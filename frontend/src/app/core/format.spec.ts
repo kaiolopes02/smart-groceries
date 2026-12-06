@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { brl, centsFromReais, quantityInput, quantityLabel, reaisInput } from './format';
+import {
+  brl,
+  centsFromReais,
+  parseDecimal,
+  quantityField,
+  quantityInput,
+  quantityLabel,
+  reaisInput,
+  reaisText,
+} from './format';
 
 describe('formatação', () => {
   it('formata centavos como moeda brasileira', () => {
@@ -30,5 +39,26 @@ describe('formatação', () => {
   it('devolve o valor do input com duas casas', () => {
     expect(reaisInput(150)).toBe(1.5);
     expect(reaisInput(0)).toBe(0);
+  });
+
+  it('lê decimal com vírgula ou ponto', () => {
+    expect(parseDecimal('0,724')).toBe(0.724);
+    expect(parseDecimal('0.724')).toBe(0.724);
+    expect(parseDecimal(1.5)).toBe(1.5);
+    expect(parseDecimal('1.234,56')).toBe(1234.56);
+  });
+
+  it('distingue campo vazio de valor inválido', () => {
+    expect(parseDecimal('')).toBeNull();
+    expect(parseDecimal('   ')).toBeNull();
+    expect(Number.isNaN(parseDecimal('abc'))).toBe(true);
+  });
+
+  it('formata peso e preço para os campos de texto', () => {
+    expect(quantityField(724)).toBe('0,724');
+    expect(quantityField(1500)).toBe('1,5');
+    expect(quantityField(1234000)).toBe('1234');
+    expect(reaisText(599)).toBe('5,99');
+    expect(reaisText(0)).toBe('0,00');
   });
 });

@@ -77,24 +77,42 @@
       <div class="grid-2">
         <div>
           <label for="new-category">Categoria</label>
-          <select id="new-category" name="category" (change)="markTouched()" [(ngModel)]="draft.category">
+          <select
+            id="new-category"
+            name="category"
+            (change)="markTouched()"
+            [(ngModel)]="draft.category"
+          >
             @for (category of categories; track category) {
               <option [ngValue]="category">{{ label[category] }}</option>
             }
           </select>
         </div>
         <div>
-          <label for="new-quantity">Quantidade</label>
+          <label for="new-quantity">{{ draft.unit === 'KG' ? 'Peso (kg)' : 'Quantidade' }}</label>
           <input
             id="new-quantity"
             name="quantity"
-            type="number"
+            type="text"
             inputmode="decimal"
-            min="0.001"
-            step="0.001"
-            (input)="markTouched()"
+            autocomplete="off"
+            [attr.aria-invalid]="quantityError() ? 'true' : null"
+            [attr.aria-describedby]="
+              quantityError()
+                ? 'new-quantity-error'
+                : draft.unit === 'KG'
+                  ? 'new-quantity-hint'
+                  : null
+            "
+            (input)="markTouched(); quantityError.set('')"
             [(ngModel)]="draft.quantity"
           />
+          @if (draft.unit === 'KG') {
+            <p class="small muted flush" id="new-quantity-hint">{{ weightHint() }}</p>
+          }
+          @if (quantityError()) {
+            <p class="field-error" id="new-quantity-error" role="alert">{{ quantityError() }}</p>
+          }
         </div>
         <div>
           <label for="new-unit">Unidade</label>
@@ -105,19 +123,28 @@
           </select>
         </div>
         <div>
-          <label for="new-price">Preço (R$)</label>
+          <label for="new-price">{{
+            draft.unit === 'KG' ? 'Preço por kg (R$)' : 'Preço (R$)'
+          }}</label>
           <input
             id="new-price"
             name="price"
-            type="number"
+            type="text"
             inputmode="decimal"
-            min="0"
-            step="0.01"
-            [ngModel]="reaisInput(draft.priceCents)"
-            (ngModelChange)="priceChange('draft', $event)"
+            autocomplete="off"
+            [attr.aria-invalid]="priceError() ? 'true' : null"
+            [attr.aria-describedby]="priceError() ? 'new-price-error' : null"
+            (input)="markTouched(); priceError.set('')"
+            [(ngModel)]="draft.price"
           />
+          @if (priceError()) {
+            <p class="field-error" id="new-price-error" role="alert">{{ priceError() }}</p>
+          }
         </div>
       </div>
+      @if (draftPreview(); as preview) {
+        <p class="small muted flush" role="status">{{ preview }}</p>
+      }
     </details>
   </form>
 </section>
@@ -260,16 +287,23 @@
             }
           </div>
           <div>
-            <label for="edit-quantity">Qtd.</label>
+            <label for="edit-quantity">{{ editDraft.unit === 'KG' ? 'Peso (kg)' : 'Qtd.' }}</label>
             <input
               id="edit-quantity"
               name="editQuantity"
-              type="number"
+              type="text"
               inputmode="decimal"
-              min="0.001"
-              step="0.001"
+              autocomplete="off"
+              [attr.aria-invalid]="editQuantityError() ? 'true' : null"
+              [attr.aria-describedby]="editQuantityError() ? 'edit-quantity-error' : null"
+              (input)="editQuantityError.set('')"
               [(ngModel)]="editDraft.quantity"
             />
+            @if (editQuantityError()) {
+              <p class="field-error" id="edit-quantity-error" role="alert">
+                {{ editQuantityError() }}
+              </p>
+            }
           </div>
           <div>
             <label for="edit-unit">Unid.</label>
@@ -280,17 +314,21 @@
             </select>
           </div>
           <div>
-            <label for="edit-price">Preço (R$)</label>
+            <label for="edit-price">{{ editDraft.unit === 'KG' ? 'R$/kg' : 'Preço (R$)' }}</label>
             <input
               id="edit-price"
               name="editPrice"
-              type="number"
+              type="text"
               inputmode="decimal"
-              min="0"
-              step="0.01"
-              [ngModel]="reaisInput(editDraft.priceCents)"
-              (ngModelChange)="priceChange('edit', $event)"
+              autocomplete="off"
+              [attr.aria-invalid]="editPriceError() ? 'true' : null"
+              [attr.aria-describedby]="editPriceError() ? 'edit-price-error' : null"
+              (input)="editPriceError.set('')"
+              [(ngModel)]="editDraft.price"
             />
+            @if (editPriceError()) {
+              <p class="field-error" id="edit-price-error" role="alert">{{ editPriceError() }}</p>
+            }
           </div>
           <div class="edit-actions">
             <label class="check-inline">
@@ -318,7 +356,7 @@
             <div class="meta">
               <span>{{ label[item.category] }}</span>
               <span>{{ quantityLabel(item.quantityMilli, item.unit) }}</span>
-              @if (item.quantityMilli !== 1000) {
+              @if (item.priceCents > 0) {
                 <span>{{ brl(item.priceCents) }}/{{ item.unit === 'KG' ? 'kg' : 'un' }}</span>
               }
               @if (!item.includedInTotal) {
@@ -361,7 +399,9 @@
 </section>
 
 <div class="finish-bar">
-  <span class="finish-hint">{{ summary()?.bought ?? 0 }} de {{ summary()?.total ?? 0 }} comprados</span>
+  <span class="finish-hint"
+    >{{ summary()?.bought ?? 0 }} de {{ summary()?.total ?? 0 }} comprados</span
+  >
   <button
     class="primary finish-action"
     type="button"

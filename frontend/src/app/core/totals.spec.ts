@@ -28,6 +28,10 @@ describe('subtotalCents', () => {
     expect(subtotalCents(1, 500)).toBe(1);
     expect(subtotalCents(333, 333)).toBe(111);
   });
+
+  it('multiplica peso em gramas por preço do quilo', () => {
+    expect(subtotalCents(599, 724)).toBe(434);
+  });
 });
 
 describe('summaryOf', () => {
