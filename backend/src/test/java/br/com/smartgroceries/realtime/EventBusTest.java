@@ -1,6 +1,5 @@
 package br.com.smartgroceries.realtime;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import br.com.smartgroceries.web.ApiException;

@@ -16,10 +16,6 @@ export class ApiError extends Error {
     super(message);
   }
 
-  get isConflict(): boolean {
-    return this.status === 409;
-  }
-
   get isOffline(): boolean {
     return this.status === 0;
   }

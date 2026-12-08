@@ -3,7 +3,6 @@ package br.com.smartgroceries.household;
 import br.com.smartgroceries.audit.AuditService;
 import br.com.smartgroceries.domain.Store;
 import br.com.smartgroceries.domain.Text;
-import br.com.smartgroceries.security.AuthFilter;
 import br.com.smartgroceries.web.ApiException;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
@@ -420,9 +419,5 @@ public class HouseholdService {
     } catch (Exception e) {
       throw new IllegalStateException("hash_failed", e);
     }
-  }
-
-  public static String currentUid() {
-    return AuthFilter.current().uid();
   }
 }
