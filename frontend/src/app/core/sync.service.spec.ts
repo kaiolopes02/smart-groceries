@@ -186,10 +186,71 @@ describe('SyncService', () => {
 
     expect(store.writes).toHaveLength(1);
     expect(store.writes[0].blocked).toBe(true);
+    expect(store.writes[0].blockedCode).toBe('duplicate_name');
     expect(service.failures().length).toBe(1);
 
     await service.flush();
     expect(api.request).toHaveBeenCalledOnce();
+  });
+
+  it('reenvia sozinha a criação bloqueada por conflito condicional', async () => {
+    const store = fakeStore([
+      write({
+        method: 'POST',
+        path: '/api/items',
+        itemId: 'local-1',
+        changes: undefined,
+        blocked: true,
+        blockedCode: 'list_full',
+        blockedRetries: 0,
+      }),
+    ]);
+    const { service, api } = setup(store, async () => ({ ...item, id: 'srv-1', version: 0 }));
+
+    await service.retryBlocked();
+
+    expect(api.request).toHaveBeenCalledOnce();
+    expect(store.writes).toHaveLength(0);
+  });
+
+  it('respeita o intervalo antes de tentar de novo', async () => {
+    const store = fakeStore([
+      write({
+        method: 'POST',
+        path: '/api/items',
+        itemId: 'local-1',
+        changes: undefined,
+        blocked: true,
+        blockedCode: 'duplicate_name',
+        blockedRetries: 0,
+        blockedNextAt: Date.now() + 60_000,
+      }),
+    ]);
+    const { service, api } = setup(store, async () => ({}));
+
+    await service.retryBlocked();
+
+    expect(api.request).not.toHaveBeenCalled();
+    expect(store.writes).toHaveLength(1);
+  });
+
+  it('não reenvia criação bloqueada por validação', async () => {
+    const store = fakeStore([
+      write({
+        method: 'POST',
+        path: '/api/items',
+        itemId: 'local-1',
+        changes: undefined,
+        blocked: true,
+        blockedCode: 'invalid_item',
+      }),
+    ]);
+    const { service, api } = setup(store, async () => ({}));
+
+    await service.retryBlocked();
+
+    expect(api.request).not.toHaveBeenCalled();
+    expect(store.writes).toHaveLength(1);
   });
 
   it('corrigir a criação bloqueada reenvia o corpo novo', async () => {

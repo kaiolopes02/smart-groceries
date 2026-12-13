@@ -7,6 +7,10 @@ import { OfflineService, QueuedWrite, WriteMethod, writesForUid } from './offlin
 
 const MAX_ATTEMPTS = 2;
 const MAX_FAILURES = 5;
+const MAX_BLOCKED_RETRIES = 3;
+/** Erros que podem sumir sozinhos quando outro aparelho corrige a causa. */
+const RETRYABLE_BLOCKS = new Set(['duplicate_name', 'list_full']);
+const BLOCKED_DELAYS = [15 * 60_000, 60 * 60_000, 6 * 60 * 60_000];
 
 /**
  * Outbox de escrita: toda intenção entra na fila e a UI é otimista.
@@ -36,6 +40,7 @@ export class SyncService {
   private readonly cancelled = new Set<string>();
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retryDelay = 2_000;
+  private blockedTimer: ReturnType<typeof setTimeout> | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private readonly serverIds = new Map<string, { id: string; version: number }>();
 
@@ -49,12 +54,17 @@ export class SyncService {
       window.addEventListener('online', () => {
         this.online.set(true);
         this.retryDelay = 2_000;
+        void this.retryBlocked();
         void this.flush();
       });
       window.addEventListener('offline', () => this.online.set(false));
-      window.addEventListener('focus', () => void this.flush());
+      window.addEventListener('focus', () => {
+        void this.retryBlocked();
+        void this.flush();
+      });
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
+          void this.retryBlocked();
           void this.flush();
         }
       });
@@ -63,8 +73,50 @@ export class SyncService {
     this.pollTimer = setInterval(() => void this.flush(), 30_000);
     void this.refresh();
     if (this.online()) {
+      void this.retryBlocked();
       void this.flush();
     }
+  }
+
+  /** Reenvia criações bloqueadas por conflito que pode ter sumido no servidor. */
+  async retryBlocked(): Promise<void> {
+    const uid = this.auth.user()?.uid ?? null;
+    if (!uid || !this.online()) {
+      return;
+    }
+    const queue = writesForUid(await this.store.listQueue().catch(() => [] as QueuedWrite[]), uid);
+    const now = Date.now();
+    const candidates = queue.filter(
+      (write) =>
+        write.blocked &&
+        RETRYABLE_BLOCKS.has(write.blockedCode ?? '') &&
+        (write.blockedRetries ?? 0) < MAX_BLOCKED_RETRIES,
+    );
+    const retry = candidates.filter((write) => !write.blockedNextAt || write.blockedNextAt <= now);
+    if (retry.length === 0) {
+      const next = candidates
+        .map((write) => write.blockedNextAt)
+        .filter((at): at is number => typeof at === 'number' && at > now)
+        .sort((a, b) => a - b)[0];
+      if (next) {
+        this.scheduleBlockedRetry(Math.max(1_000, next - now));
+      }
+      return;
+    }
+    for (const write of retry) {
+      // A fila pode ter mudado desde o filtro: não ressuscitar item removido.
+      const current = await this.store.listQueue();
+      if (!current.some((entry) => entry.id === write.id)) {
+        continue;
+      }
+      await this.store.enqueue({
+        ...write,
+        blocked: false,
+        blockedNextAt: undefined,
+        blockedRetries: (write.blockedRetries ?? 0) + 1,
+      });
+    }
+    await this.flush();
   }
 
   /** Enfileira a intenção e tenta enviar imediatamente. */
@@ -256,7 +308,7 @@ export class SyncService {
             done.push(fresh.id);
             continue;
           }
-          failed.push(fresh);
+          failed.push({ ...fresh, blockedCode: error.code });
         } finally {
           this.inFlightId = null;
           this.inFlightItemId = null;
@@ -425,11 +477,32 @@ export class SyncService {
     // POST recusado guarda o corpo para o usuário corrigir; os demais erros definitivos saem.
     const blocked = failed.filter((write) => write.method === 'POST');
     for (const write of blocked) {
-      await this.store.enqueue({ ...write, blocked: true });
+      const retries = write.blockedRetries ?? 0;
+      const retryable =
+        RETRYABLE_BLOCKS.has(write.blockedCode ?? '') && retries < MAX_BLOCKED_RETRIES;
+      const delay = retryable ? BLOCKED_DELAYS[Math.min(retries, BLOCKED_DELAYS.length - 1)] : 0;
+      await this.store.enqueue({
+        ...write,
+        blocked: true,
+        blockedNextAt: delay > 0 ? Date.now() + delay : undefined,
+      });
+      if (delay > 0) {
+        this.scheduleBlockedRetry(delay);
+      }
     }
     await this.store.removeFromQueue(
       failed.filter((write) => write.method !== 'POST').map((write) => write.id),
     );
     await this.refresh();
+  }
+
+  private scheduleBlockedRetry(delay: number): void {
+    if (this.blockedTimer) {
+      return;
+    }
+    this.blockedTimer = setTimeout(() => {
+      this.blockedTimer = null;
+      void this.retryBlocked();
+    }, delay);
   }
 }

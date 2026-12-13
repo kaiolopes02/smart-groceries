@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import br.com.smartgroceries.privacy.PrivacyService;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.google.cloud.Timestamp;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -152,6 +154,64 @@ class PrivacyIT extends ApiIT {
 
     mvc.perform(get("/api/me").header("Authorization", bearer(uid)))
         .andExpect(status().isGone());
+  }
+
+  @Test
+  void retryFinishesDeletionWithoutTheApp() throws Exception {
+    String uid = newUid();
+    createHousehold(uid, "Casa");
+    createItem(uid, "Arroz", 1000);
+    Timestamp now = Timestamp.now();
+    firestore
+        .collection("deletions")
+        .document(uid)
+        .set(
+            Map.of(
+                "at", now,
+                "expiresAt", Timestamp.ofTimeSecondsAndNanos(now.getSeconds() + 2_592_000, 0),
+                "status", "PENDING",
+                "attempts", 1,
+                "nextAttemptAt", now))
+        .get();
+
+    privacy.retryDeletions();
+
+    assertThat(firestore.collection("users").document(uid).get().get().exists()).isFalse();
+    assertThat(
+            firestore.collection("deletions").document(uid).get().get().getString("status"))
+        .isEqualTo("DONE");
+    // O tombstone continua bloqueando a recriação pelo token antigo.
+    mvc.perform(get("/api/me").header("Authorization", bearer(uid)))
+        .andExpect(status().isGone());
+  }
+
+  @Test
+  void retryNeverDeletesAHouseholdWhereTheUidIsNotAMember() throws Exception {
+    String heir = newUid();
+    String hid = createHousehold(heir, "Casa do herdeiro");
+    createItem(heir, "Café", 2000);
+
+    // Simula falha depois da transferência: o uid ainda aponta para a família, mas já não é membro.
+    String deleted = newUid();
+    firestore
+        .collection("users")
+        .document(deleted)
+        .set(Map.of("householdId", hid, "createdAt", Timestamp.now()))
+        .get();
+
+    mvc.perform(delete("/api/privacy/account").header("Authorization", bearer(deleted)))
+        .andExpect(status().isOk());
+
+    assertThat(firestore.collection("households").document(hid).get().get().exists()).isTrue();
+    assertThat(
+            firestore
+                .collection("households")
+                .document(hid)
+                .collection("items")
+                .get()
+                .get()
+                .isEmpty())
+        .isFalse();
   }
 
   @Test

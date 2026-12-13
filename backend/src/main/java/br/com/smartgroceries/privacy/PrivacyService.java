@@ -7,6 +7,7 @@ import br.com.smartgroceries.household.HouseholdService;
 import br.com.smartgroceries.item.ItemService;
 import br.com.smartgroceries.security.TokenVerifier;
 import br.com.smartgroceries.web.ApiException;
+import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
 import com.google.cloud.firestore.WriteBatch;
@@ -40,6 +41,11 @@ public class PrivacyService {
   private final boolean deleteAuthUser;
   private final String termsVersion;
   private final String privacyVersion;
+
+  private static final String STATUS_PENDING = "PENDING";
+  private static final String STATUS_RUNNING = "RUNNING";
+  private static final String STATUS_DONE = "DONE";
+  private static final long LEASE_SECONDS = 1_800;
 
   public PrivacyService(
       Store store,
@@ -208,23 +214,186 @@ public class PrivacyService {
 
   /** Eliminação com cascata. Família compartilhada é preservada para os demais membros. */
   public void deleteAccount(String uid) {
-    // Tombstone bloqueia /api/me durante a janela de cache do token. Some se a exclusão falhar.
     Instant now = Instant.now();
     tokenVerifier.invalidateUid(uid);
+    if (!claim(uid, now, true)) {
+      // Já concluída ou em execução por outro worker: o resultado é o mesmo.
+      return;
+    }
+    try {
+      deleteAccountData(uid);
+      markDone(uid);
+    } catch (RuntimeException e) {
+      try {
+        scheduleRetry(uid, e);
+      } catch (RuntimeException retryError) {
+        log.error("deletion_retry_schedule_failed", retryError);
+      }
+      // Depois de qualquer escrita destrutiva o tombstone fica: o token em cache não pode
+      // ressuscitar a conta. O job continua sozinho se o app não voltar.
+      log.warn("account_delete_failed", e);
+      throw e;
+    }
+  }
+
+  /**
+   * Reserva a exclusão para um worker. O write inicial acontece na mesma transação:
+   * job e requisição nunca rodam a cascata ao mesmo tempo. Lease cobre queda do worker.
+   */
+  private boolean claim(String uid, Instant now, boolean createIfMissing) {
+    return Store.awaitValue(
+        store
+            .db()
+            .runTransaction(
+                tx -> {
+                  DocumentReference ref = store.deletion(uid);
+                  DocumentSnapshot doc = Store.txGet(tx, ref);
+                  if (!doc.exists()) {
+                    if (!createIfMissing) {
+                      return false;
+                    }
+                    tx.set(
+                        ref,
+                        Store.map(
+                            "at", Store.ts(now),
+                            "expiresAt", Store.ts(now.plusSeconds(30L * 24 * 3600)),
+                            "status", STATUS_RUNNING,
+                            "attempts", 1,
+                            "lastAttemptAt", Store.ts(now),
+                            "leaseUntil", Store.ts(now.plusSeconds(LEASE_SECONDS))));
+                    return true;
+                  }
+                  if (STATUS_DONE.equals(Store.str(doc, "status"))) {
+                    return false;
+                  }
+                  Instant lease = Store.instant(doc, "leaseUntil");
+                  if (STATUS_RUNNING.equals(Store.str(doc, "status"))
+                      && lease != null
+                      && lease.isAfter(now)) {
+                    return false;
+                  }
+                  long attempts = Store.lng(doc, "attempts", 0) + 1;
+                  tx.update(
+                      ref,
+                      Store.map(
+                          "status", STATUS_RUNNING,
+                          "leaseUntil", Store.ts(now.plusSeconds(LEASE_SECONDS)),
+                          "attempts", attempts,
+                          "lastAttemptAt", Store.ts(now)));
+                  return true;
+                }));
+  }
+
+  private void markDone(String uid) {
+    Instant now = Instant.now();
     Store.awaitValue(
         store
             .deletion(uid)
-            .set(
+            .update(
                 Store.map(
-                    "at", Store.ts(now),
-                    "expiresAt", Store.ts(now.plusSeconds(30L * 24 * 3600)))));
+                    "status", STATUS_DONE,
+                    "completedAt", Store.ts(now),
+                    "leaseUntil", null,
+                    "nextAttemptAt", null)));
+  }
+
+  private void scheduleRetry(String uid, RuntimeException error) {
+    Instant now = Instant.now();
+    Store.awaitValue(
+        store
+            .db()
+            .runTransaction(
+                tx -> {
+                  DocumentReference ref = store.deletion(uid);
+                  DocumentSnapshot doc = Store.txGet(tx, ref);
+                  // Só o worker que ainda está RUNNING pode reagendar; DONE nunca volta.
+                  if (!doc.exists() || !STATUS_RUNNING.equals(Store.str(doc, "status"))) {
+                    return false;
+                  }
+                  long attempts = Store.lng(doc, "attempts", 1);
+                  tx.update(
+                      ref,
+                      Store.map(
+                          "status", STATUS_PENDING,
+                          "nextAttemptAt", Store.ts(now.plusSeconds(backoffSeconds(attempts))),
+                          "leaseUntil", null,
+                          "lastError",
+                              error instanceof ApiException api
+                                  ? api.code()
+                                  : error.getClass().getSimpleName()));
+                  return true;
+                }));
+  }
+
+  private static long backoffSeconds(long attempts) {
+    return switch ((int) Math.min(attempts, 5)) {
+      case 1 -> 60;
+      case 2 -> 300;
+      case 3 -> 1_800;
+      case 4 -> 7_200;
+      default -> 43_200;
+    };
+  }
+
+  /** Retoma exclusões que falharam sem depender de o app abrir de novo. */
+  @Scheduled(fixedRate = 60_000)
+  public void retryDeletions() {
+    Instant now = Instant.now();
+    try {
+      // Índice automático de campo único: due independe de status e não é entupido por backoff.
+      var due =
+          Store.awaitValue(
+                  store
+                      .db()
+                      .collection("deletions")
+                      .whereLessThanOrEqualTo("nextAttemptAt", Store.ts(now))
+                      .limit(50)
+                      .get())
+              .getDocuments();
+      for (QueryDocumentSnapshot doc : due) {
+        if (STATUS_PENDING.equals(Store.str(doc, "status"))) {
+          runDeletion(doc.getId(), now);
+        }
+      }
+    } catch (RuntimeException e) {
+      log.warn("deletion_retry_scan_failed", e);
+    }
+    try {
+      // Worker que caiu no meio deixa RUNNING com lease vencido.
+      var running =
+          Store.awaitValue(
+                  store
+                      .db()
+                      .collection("deletions")
+                      .whereEqualTo("status", STATUS_RUNNING)
+                      .limit(20)
+                      .get())
+              .getDocuments();
+      for (QueryDocumentSnapshot doc : running) {
+        Instant lease = Store.instant(doc, "leaseUntil");
+        if (lease == null || !lease.isAfter(now)) {
+          runDeletion(doc.getId(), now);
+        }
+      }
+    } catch (RuntimeException e) {
+      log.warn("deletion_retry_scan_failed", e);
+    }
+  }
+
+  private void runDeletion(String uid, Instant now) {
+    if (!claim(uid, now, false)) {
+      return;
+    }
     try {
       deleteAccountData(uid);
+      markDone(uid);
     } catch (RuntimeException e) {
-      // Depois de qualquer escrita destrutiva o tombstone fica: o token em cache não pode
-      // ressuscitar a conta. O retry do DELETE não depende dele.
-      log.warn("account_delete_failed");
-      throw e;
+      try {
+        scheduleRetry(uid, e);
+      } catch (RuntimeException retryError) {
+        log.error("deletion_retry_schedule_failed", retryError);
+      }
+      log.warn("deletion_retry_failed", e);
     }
   }
 
@@ -235,19 +404,26 @@ public class PrivacyService {
       DocumentSnapshot hh = Store.await(store.household(hid).get());
       List<Map<String, Object>> members = household.members(hid);
       String ownerUid = Store.str(hh, "ownerUid");
-      if (uid.equals(ownerUid) && members.size() > 1) {
-        String heir =
-            members.stream()
-                .map(m -> String.valueOf(m.get("uid")))
-                .filter(memberUid -> !uid.equals(memberUid))
-                .findFirst()
-                .orElseThrow();
-        household.transferOwnership(uid, heir);
-        removeMembership(uid, hid);
-      } else if (members.size() <= 1) {
+      // Retry após transferência: o uid já não é membro; nunca apagar a família do herdeiro.
+      boolean member = members.stream().anyMatch(m -> uid.equals(String.valueOf(m.get("uid"))));
+      if (member) {
+        if (uid.equals(ownerUid) && members.size() > 1) {
+          String heir =
+              members.stream()
+                  .map(m -> String.valueOf(m.get("uid")))
+                  .filter(memberUid -> !uid.equals(memberUid))
+                  .findFirst()
+                  .orElseThrow();
+          household.transferOwnership(uid, heir);
+          removeMembership(uid, hid);
+        } else if (members.size() <= 1) {
+          household.deleteHouseholdTree(hid);
+        } else {
+          removeMembership(uid, hid);
+        }
+      } else if (uid.equals(ownerUid)) {
+        // Dono sem documento de membro (dado antigo/inconsistente): a família é só dele.
         household.deleteHouseholdTree(hid);
-      } else {
-        removeMembership(uid, hid);
       }
     }
 
@@ -303,7 +479,20 @@ public class PrivacyService {
                       .get())
               .getDocuments();
       for (QueryDocumentSnapshot doc : expired) {
-        Store.awaitValue(doc.getReference().delete());
+        String status = Store.str(doc, "status");
+        if (status == null) {
+          // Tombstone da versão antiga: conclui a exclusão antes de liberar o uid.
+          try {
+            deleteAccount(doc.getId());
+          } catch (RuntimeException e) {
+            log.warn("deletion_legacy_retry_failed", e);
+          }
+        } else if (STATUS_DONE.equals(status)) {
+          Store.awaitValue(doc.getReference().delete());
+        } else {
+          // Exclusão incompleta não pode sumir: o uid precisa continuar bloqueado.
+          log.warn("deletion_expired_pending");
+        }
       }
     } catch (RuntimeException e) {
       log.warn("deletion_cleanup_failed", e);

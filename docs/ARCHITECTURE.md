@@ -111,6 +111,9 @@ auditLogs/{id}                       auditoria pseudonimizada (TTL 12 meses)
 2. Se for o único membro, a árvore da família é apagada.
 3. Consentimentos e perfil são apagados.
 4. O usuário do Firebase Auth é removido quando `delete-auth-user` está ativo.
+5. O tombstone `deletions/{uid}` guarda `status`, tentativas e próxima execução. Um job por minuto
+   retoma exclusões `PENDING`/`RUNNING` vencidas, então a exclusão termina sem o app abrir (ADR-017).
+6. Retry nunca apaga a família quando o uid já não é membro dela.
 
 ## Decisões
 

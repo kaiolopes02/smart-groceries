@@ -9,7 +9,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 class RateLimitFilterTest {
 
-  private final RateLimitFilter filter = new RateLimitFilter(2, 1, 1, 1);
+  private final RateLimitFilter filter = new RateLimitFilter(2, 1, 1, 1, 1_000);
 
   @Test
   void staticAssetsAreNotCounted() throws Exception {
@@ -54,20 +54,64 @@ class RateLimitFilterTest {
     assertThat(blocked.getStatus()).isEqualTo(429);
   }
 
+  @Test
+  void privateForwardedHopDoesNotChooseTheBucket() throws Exception {
+    AtomicInteger calls = new AtomicInteger();
+    request("/api/devices/recover", "10.0.0.1", calls, "192.168.0.9");
+    MockHttpServletResponse second =
+        request("/api/devices/recover", "10.0.0.2", calls, "192.168.0.9");
+
+    assertThat(calls.get()).isEqualTo(2);
+    assertThat(second.getStatus()).isEqualTo(200);
+  }
+
+  @Test
+  void mappedPrivateIpv6DoesNotChooseTheBucket() throws Exception {
+    AtomicInteger calls = new AtomicInteger();
+    request("/api/devices/recover", "10.0.0.1", calls, "::ffff:192.168.0.9");
+    MockHttpServletResponse second =
+        request("/api/devices/recover", "10.0.0.2", calls, "::ffff:192.168.0.9");
+
+    assertThat(calls.get()).isEqualTo(2);
+    assertThat(second.getStatus()).isEqualTo(200);
+  }
+
+  @Test
+  void globalCeilingCapsRecoverEvenWithForgedIps() throws Exception {
+    RateLimitFilter capped = new RateLimitFilter(2, 1, 1, 100, 1);
+    AtomicInteger calls = new AtomicInteger();
+    MockHttpServletResponse first = request(capped, "/api/devices/recover", "10.0.0.1", calls, "9.9.9.9");
+    MockHttpServletResponse second =
+        request(capped, "/api/devices/recover", "10.0.0.2", calls, "8.8.8.8");
+
+    assertThat(first.getStatus()).isEqualTo(200);
+    assertThat(second.getStatus()).isEqualTo(429);
+  }
+
   private MockHttpServletResponse request(String uri, String ip, AtomicInteger calls)
       throws Exception {
-    return request(uri, ip, calls, null);
+    return request(filter, uri, ip, calls, null);
   }
 
   private MockHttpServletResponse request(
       String uri, String ip, AtomicInteger calls, String forwardedFor) throws Exception {
+    return request(filter, uri, ip, calls, forwardedFor);
+  }
+
+  private MockHttpServletResponse request(
+      RateLimitFilter target,
+      String uri,
+      String ip,
+      AtomicInteger calls,
+      String forwardedFor)
+      throws Exception {
     MockHttpServletRequest request = new MockHttpServletRequest("GET", uri);
     request.setRemoteAddr(ip);
     if (forwardedFor != null) {
       request.addHeader("X-Forwarded-For", forwardedFor);
     }
     MockHttpServletResponse response = new MockHttpServletResponse();
-    filter.doFilter(request, response, (req, res) -> calls.incrementAndGet());
+    target.doFilter(request, response, (req, res) -> calls.incrementAndGet());
     return response;
   }
 }

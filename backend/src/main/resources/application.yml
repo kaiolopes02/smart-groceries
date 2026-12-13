@@ -7,6 +7,11 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  task:
+    scheduling:
+      pool:
+        # Exclusão em cascata não pode atrasar heartbeat do SSE nem evicção do rate limit.
+        size: ${APP_SCHEDULER_POOL:4}
 
 server:
   port: ${PORT:8080}
@@ -44,6 +49,7 @@ app:
     export-per-minute: ${APP_EXPORT_RPM:5}
     invite-per-minute: ${APP_INVITE_RPM:10}
     recover-per-minute: ${APP_RECOVER_RPM:20}
+    recover-global-per-minute: ${APP_RECOVER_GLOBAL_RPM:300}
   invite:
     ttl-hours: ${APP_INVITE_TTL_HOURS:24}
     max-uses: ${APP_INVITE_MAX_USES:5}
