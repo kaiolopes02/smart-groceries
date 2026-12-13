@@ -22,7 +22,8 @@ class TextTest {
   }
 
   @Test
-  void keyKeepsAccentsDistinct() {
-    assertThat(Text.key("Açúcar")).isNotEqualTo(Text.key("Acucar"));
+  void keyIgnoresAccents() {
+    assertThat(Text.key("Açúcar")).isEqualTo(Text.key("Acucar"));
+    assertThat(Text.key("AÇÚCAR")).isEqualTo(Text.key("acucar"));
   }
 }

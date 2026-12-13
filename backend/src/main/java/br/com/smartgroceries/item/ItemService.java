@@ -18,8 +18,10 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -86,8 +88,17 @@ public class ItemService {
       }
     }
 
-    if (Store.awaitValue(store.items(hid).limit(maxItems).get()).size() >= maxItems) {
+    List<QueryDocumentSnapshot> current =
+        Store.awaitValue(store.items(hid).limit(maxItems).get()).getDocuments();
+    if (current.size() >= maxItems) {
       throw ApiException.conflict("list_full", "A lista atingiu o limite de " + maxItems + " itens.");
+    }
+    // O índice cobre caixa e espaços; esta varredura cobre itens legados gravados com acento.
+    for (QueryDocumentSnapshot doc : current) {
+      if (nameKey.equals(Text.key(Store.str(doc, "name")))) {
+        throw ApiException.conflict(
+            "duplicate_name", "Já existe um item com esse nome na lista.");
+      }
     }
 
     DocumentReference ref = store.items(hid).document();
@@ -181,20 +192,49 @@ public class ItemService {
                         "O item foi alterado por outra pessoa. Recarregue e tente de novo.");
                   }
                   String oldKey = Store.str(doc, "nameKey");
-                  if (!nameKey.equals(oldKey)) {
-                    DocumentSnapshot index = Store.txGet(tx, store.nameIndex(hid, nameKey));
-                    if (index.exists()) {
+                  String currentKey = Text.key(Store.str(doc, "name"));
+                  boolean renamed = !nameKey.equals(currentKey);
+                  if (renamed) {
+                    // Varredura normalizada: cobre item legado sem índice ou com chave antiga.
+                    for (QueryDocumentSnapshot other :
+                        Store.txQuery(tx, store.items(hid)).getDocuments()) {
+                      if (!other.getId().equals(id)
+                          && nameKey.equals(Text.key(Store.str(other, "name")))) {
+                        throw ApiException.conflict(
+                            "duplicate_name", "Já existe um item com esse nome na lista.");
+                      }
+                    }
+                  }
+                  boolean indexDirty = renamed || !nameKey.equals(oldKey);
+                  boolean ownsIndex = true;
+                  List<DocumentReference> ownedIndex = new ArrayList<>();
+                  if (indexDirty) {
+                    DocumentSnapshot targetDoc = Store.txGet(tx, store.nameIndex(hid, nameKey));
+                    ownsIndex = !targetDoc.exists() || id.equals(Store.str(targetDoc, "itemId"));
+                    if (renamed && !ownsIndex) {
                       throw ApiException.conflict(
                           "duplicate_name", "Já existe um item com esse nome na lista.");
                     }
-                    tx.delete(store.nameIndex(hid, oldKey));
-                    tx.set(
-                        store.nameIndex(hid, nameKey),
-                        Store.map("itemId", id, "name", name));
+                    // Chave antiga pode estar sem acento (legado): apaga só o índice deste item.
+                    Set<String> previousKeys = new LinkedHashSet<>();
+                    previousKeys.add(oldKey);
+                    previousKeys.add(currentKey);
+                    previousKeys.remove(nameKey);
+                    previousKeys.remove(null);
+                    previousKeys.remove("");
+                    for (String key : previousKeys) {
+                      DocumentReference previous = store.nameIndex(hid, key);
+                      DocumentSnapshot previousDoc = Store.txGet(tx, previous);
+                      if (previousDoc.exists() && id.equals(Store.str(previousDoc, "itemId"))) {
+                        ownedIndex.add(previous);
+                      }
+                    }
                   }
                   Map<String, Object> changes = new LinkedHashMap<>();
                   changes.put("name", name);
-                  changes.put("nameKey", nameKey);
+                  if (ownsIndex) {
+                    changes.put("nameKey", nameKey);
+                  }
                   changes.put("category", input.category().name());
                   changes.put("quantityMilli", quantityMilli);
                   changes.put("unit", input.unit().name());
@@ -217,6 +257,14 @@ public class ItemService {
                   changes.put("version", currentVersion + 1);
                   changes.put("updatedAt", Store.ts(Instant.now()));
                   changes.put("updatedBy", uid);
+                  if (indexDirty && ownsIndex) {
+                    for (DocumentReference previous : ownedIndex) {
+                      tx.delete(previous);
+                    }
+                    tx.set(
+                        store.nameIndex(hid, nameKey),
+                        Store.map("itemId", id, "name", name));
+                  }
                   tx.update(ref, changes);
                   return null;
                 }));
@@ -243,10 +291,23 @@ public class ItemService {
                   if (!doc.exists()) {
                     throw ApiException.notFound("Item não encontrado.");
                   }
-                  String nameKey = Store.str(doc, "nameKey");
+                  // A chave gravada pode ser legada (com acento); remove as duas com segurança.
+                  Set<String> keys = new LinkedHashSet<>();
+                  keys.add(Store.str(doc, "nameKey"));
+                  keys.add(Text.key(Store.str(doc, "name")));
+                  keys.remove(null);
+                  keys.remove("");
+                  List<DocumentReference> ownedIndex = new ArrayList<>();
+                  for (String key : keys) {
+                    DocumentReference index = store.nameIndex(hid, key);
+                    DocumentSnapshot indexDoc = Store.txGet(tx, index);
+                    if (indexDoc.exists() && id.equals(Store.str(indexDoc, "itemId"))) {
+                      ownedIndex.add(index);
+                    }
+                  }
                   tx.delete(ref);
-                  if (nameKey != null) {
-                    tx.delete(store.nameIndex(hid, nameKey));
+                  for (DocumentReference index : ownedIndex) {
+                    tx.delete(index);
                   }
                   return null;
                 }));
@@ -374,13 +435,18 @@ public class ItemService {
         Store.awaitValue(store.favorites(hid).document(favoriteId).set(data, com.google.cloud.firestore.SetOptions.merge()));
         return;
       }
-      List<QueryDocumentSnapshot> found =
-          Store.awaitValue(store.favorites(hid).whereEqualTo("nameKey", nameKey).limit(1).get())
-              .getDocuments();
-      if (!found.isEmpty()) {
+      QueryDocumentSnapshot found = null;
+      for (QueryDocumentSnapshot doc :
+          Store.awaitValue(store.favorites(hid).get()).getDocuments()) {
+        if (nameKey.equals(Text.key(Store.str(doc, "name")))) {
+          found = doc;
+          break;
+        }
+      }
+      if (found != null) {
         Store.awaitValue(
-            found.get(0).getReference().set(data, com.google.cloud.firestore.SetOptions.merge()));
-        Store.awaitValue(store.item(hid, itemId).update("favoriteId", found.get(0).getId()));
+            found.getReference().set(data, com.google.cloud.firestore.SetOptions.merge()));
+        Store.awaitValue(store.item(hid, itemId).update("favoriteId", found.getId()));
         return;
       }
       if (Store.awaitValue(store.favorites(hid).limit(maxFavorites).get()).size()

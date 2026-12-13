@@ -21,6 +21,7 @@ import {
   reaisText,
 } from '../core/format';
 import { readLocal, writeLocal } from '../core/storage';
+import { duplicateNameError } from '../core/item-name';
 import {
   CATEGORIES,
   CATEGORY_LABEL,
@@ -106,6 +107,9 @@ export class ListPage {
   protected readonly failures = this.sync.failures;
   protected readonly pendingLabel = computed(() => {
     const count = this.pendingCount();
+    if (this.sync.online()) {
+      return count === 1 ? 'Enviando 1 alteração…' : `Enviando ${count} alterações…`;
+    }
     return count === 1
       ? '1 alteração aguardando conexão.'
       : `${count} alterações aguardando conexão.`;
@@ -397,6 +401,13 @@ export class ListPage {
       recurring: this.draft.recurring,
       clientRequestId: this.draft.clientRequestId ?? crypto.randomUUID(),
     });
+    // Bloqueia antes de enfileirar: duplicado nunca chega ao servidor nem vira item fantasma.
+    const duplicate = duplicateNameError(this.items(), input.name);
+    if (duplicate) {
+      this.nameError.set(duplicate);
+      this.newNameInput()?.nativeElement.focus();
+      return;
+    }
     const local: Item = {
       id: `local-${crypto.randomUUID()}`,
       name,
@@ -498,6 +509,12 @@ export class ListPage {
     const priceCents = this.priceFromText(this.editDraft.price);
     if (priceCents === null) {
       this.editPriceError.set('Use números, como 5,99.');
+      return;
+    }
+    const duplicate = duplicateNameError(this.items(), name, item.id);
+    if (duplicate) {
+      this.editNameError.set(duplicate);
+      this.editNameInput()?.nativeElement.focus();
       return;
     }
     const body: ItemInput = {

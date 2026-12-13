@@ -7,14 +7,19 @@ import { OfflineService, QueuedWrite, WriteMethod, writesForUid } from './offlin
 
 const MAX_ATTEMPTS = 2;
 const MAX_FAILURES = 5;
-const MAX_BLOCKED_RETRIES = 3;
-/** Erros que podem sumir sozinhos quando outro aparelho corrige a causa. */
-const RETRYABLE_BLOCKS = new Set(['duplicate_name', 'list_full']);
-const BLOCKED_DELAYS = [15 * 60_000, 60 * 60_000, 6 * 60 * 60_000];
+
+/** Entrada com o código do erro definitivo que a tirou da fila. */
+type FailedWrite = QueuedWrite & { blockedCode?: string };
+/** Entrada antiga, de quando erros definitivos ficavam bloqueados no IndexedDB. */
+type LegacyWrite = FailedWrite & {
+  blocked?: boolean;
+  blockedRetries?: number;
+  blockedNextAt?: number;
+};
 
 /**
  * Outbox de escrita: toda intenção entra na fila e a UI é otimista.
- * O envio ao servidor é sempre sequencial e nunca descarta uma escrita recuperável.
+ * O envio ao servidor é sempre sequencial e nunca mantém na fila um erro definitivo.
  */
 @Injectable({ providedIn: 'root' })
 export class SyncService {
@@ -40,7 +45,6 @@ export class SyncService {
   private readonly cancelled = new Set<string>();
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retryDelay = 2_000;
-  private blockedTimer: ReturnType<typeof setTimeout> | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private readonly serverIds = new Map<string, { id: string; version: number }>();
 
@@ -54,17 +58,12 @@ export class SyncService {
       window.addEventListener('online', () => {
         this.online.set(true);
         this.retryDelay = 2_000;
-        void this.retryBlocked();
         void this.flush();
       });
       window.addEventListener('offline', () => this.online.set(false));
-      window.addEventListener('focus', () => {
-        void this.retryBlocked();
-        void this.flush();
-      });
+      window.addEventListener('focus', () => void this.flush());
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
-          void this.retryBlocked();
           void this.flush();
         }
       });
@@ -73,50 +72,8 @@ export class SyncService {
     this.pollTimer = setInterval(() => void this.flush(), 30_000);
     void this.refresh();
     if (this.online()) {
-      void this.retryBlocked();
       void this.flush();
     }
-  }
-
-  /** Reenvia criações bloqueadas por conflito que pode ter sumido no servidor. */
-  async retryBlocked(): Promise<void> {
-    const uid = this.auth.user()?.uid ?? null;
-    if (!uid || !this.online()) {
-      return;
-    }
-    const queue = writesForUid(await this.store.listQueue().catch(() => [] as QueuedWrite[]), uid);
-    const now = Date.now();
-    const candidates = queue.filter(
-      (write) =>
-        write.blocked &&
-        RETRYABLE_BLOCKS.has(write.blockedCode ?? '') &&
-        (write.blockedRetries ?? 0) < MAX_BLOCKED_RETRIES,
-    );
-    const retry = candidates.filter((write) => !write.blockedNextAt || write.blockedNextAt <= now);
-    if (retry.length === 0) {
-      const next = candidates
-        .map((write) => write.blockedNextAt)
-        .filter((at): at is number => typeof at === 'number' && at > now)
-        .sort((a, b) => a - b)[0];
-      if (next) {
-        this.scheduleBlockedRetry(Math.max(1_000, next - now));
-      }
-      return;
-    }
-    for (const write of retry) {
-      // A fila pode ter mudado desde o filtro: não ressuscitar item removido.
-      const current = await this.store.listQueue();
-      if (!current.some((entry) => entry.id === write.id)) {
-        continue;
-      }
-      await this.store.enqueue({
-        ...write,
-        blocked: false,
-        blockedNextAt: undefined,
-        blockedRetries: (write.blockedRetries ?? 0) + 1,
-      });
-    }
-    await this.flush();
   }
 
   /** Enfileira a intenção e tenta enviar imediatamente. */
@@ -161,9 +118,14 @@ export class SyncService {
     const queue = writesForUid(await this.store.listQueue(), uid);
     const creation = queue.find((write) => write.itemId === itemId && write.method === 'POST');
     if (creation && creation.id !== this.inFlightId) {
+      // Entrada legada pode carregar `blocked`: limpa para a correção não ser purgada.
+      const fixed = { ...creation } as LegacyWrite;
+      delete fixed.blocked;
+      delete fixed.blockedCode;
+      delete fixed.blockedRetries;
+      delete fixed.blockedNextAt;
       await this.store.enqueue({
-        ...creation,
-        blocked: false,
+        ...fixed,
         body: { ...(creation.body as Record<string, unknown>), ...changes },
         changes: { ...(creation.changes ?? {}), ...changes },
       });
@@ -187,11 +149,22 @@ export class SyncService {
 
   /** Item criado offline que foi removido antes de sincronizar. */
   async cancelItem(itemId: string): Promise<void> {
-    const writes = await this.store.listQueue();
-    if (writes.some((write) => write.id === this.inFlightId)) {
+    // A criação já voltou do servidor: o DELETE precisa do id real, que não está na fila.
+    const mapped = this.serverIds.get(itemId);
+    if (mapped) {
+      this.serverIds.delete(itemId);
+      await this.enqueue({
+        method: 'DELETE',
+        path: `/api/items/${mapped.id}`,
+        itemId: mapped.id,
+      });
+      return;
+    }
+    if (this.inFlightItemId === itemId) {
       // O envio já saiu; quando ele voltar, um DELETE real remove o item do servidor.
       this.cancelled.add(itemId);
     }
+    const writes = await this.store.listQueue();
     const ids = writes.filter((write) => write.itemId === itemId).map((write) => write.id);
     if (ids.length === 0) {
       return;
@@ -231,14 +204,14 @@ export class SyncService {
     }
     await this.adoptLegacy(uid);
     const queued = writesForUid(await this.store.listQueue(), uid);
-    // Bloqueados esperam correção do usuário; não travam as próximas escritas.
-    const writes = queued.filter((write) => !write.blocked);
+    await this.dropLegacyBlocked(queued);
+    const writes = queued.filter((write) => !(write as LegacyWrite).blocked);
     if (writes.length === 0) {
-      this.pendingCount.set(queued.length);
+      await this.refresh();
       return;
     }
     const done: string[] = [];
-    const failed: QueuedWrite[] = [];
+    const failed: FailedWrite[] = [];
     try {
       for (const write of writes) {
         // Recuperação/troca de uid no meio do flush: não cruza a fronteira da família.
@@ -281,7 +254,7 @@ export class SyncService {
               done.push(fresh.id);
               this.retryDelay = 2_000;
             } else {
-              failed.push(fresh);
+              failed.push({ ...fresh, blockedCode: error.code });
               this.notices.error('Uma alteração conflitou com outra pessoa. Tente de novo.');
             }
             continue;
@@ -316,11 +289,12 @@ export class SyncService {
       }
     } finally {
       await this.refresh();
-      if (done.length > 0) {
-        this.revision.update((n) => n + 1);
-      }
       if (failed.length > 0) {
         await this.recordFailures(failed);
+      }
+      // Depois de remover as escritas falhas: a lista recarrega com o contador já zerado.
+      if (done.length > 0 || failed.length > 0) {
+        this.revision.update((n) => n + 1);
       }
       if (failed.length === 0 && done.length === writes.length) {
         this.failures.set([]);
@@ -337,6 +311,22 @@ export class SyncService {
         await this.store.enqueue({ ...entry, uid });
       }
     }
+  }
+
+  /**
+   * Erro definitivo antigo ficava na fila como `blocked` e nunca saía, inflando o contador.
+   * A condição não existe mais: remove e avisa uma vez.
+   */
+  private async dropLegacyBlocked(queued: QueuedWrite[]): Promise<void> {
+    const stale = queued.filter((write) => (write as LegacyWrite).blocked);
+    if (stale.length === 0) {
+      return;
+    }
+    await this.store.removeFromQueue(stale.map((write) => write.id));
+    const messages = stale.map((write) => this.failureMessage(write));
+    this.failures.set([...new Set(messages)].slice(-MAX_FAILURES));
+    await this.refresh();
+    this.revision.update((n) => n + 1);
   }
 
   /** Envia uma entrada; devolve false quando é um erro definitivo que deve virar aviso. */
@@ -462,47 +452,54 @@ export class SyncService {
     );
   }
 
-  private async recordFailures(failed: QueuedWrite[]): Promise<void> {
+  /** Erro definitivo não se conserta sozinho: sai da fila com a causa específica. */
+  private async recordFailures(failed: FailedWrite[]): Promise<void> {
     const ids = new Set(this.failedItems());
     failed.forEach((write) => write.itemId && ids.add(write.itemId));
     this.failedItems.set(ids);
-    const messages = failed.map((write) =>
-      write.method === 'POST'
-        ? 'Um item novo não pôde ser salvo no servidor.'
-        : write.method === 'DELETE'
-          ? 'Uma remoção não pôde ser confirmada.'
-          : 'Uma edição não pôde ser salva no servidor.',
+    const messages = failed.map((write) => this.failureMessage(write));
+    this.failures.set([...new Set(messages)].slice(-MAX_FAILURES));
+    await this.store.removeFromQueue(failed.map((write) => write.id));
+    // Criação local recusada: os PATCHes do mesmo id local perderam o destino.
+    const localIds = new Set(
+      failed
+        .filter((write) => write.method === 'POST' && write.itemId?.startsWith('local-'))
+        .map((write) => write.itemId as string),
     );
-    this.failures.set([...new Set([...this.failures(), ...messages])].slice(-MAX_FAILURES));
-    // POST recusado guarda o corpo para o usuário corrigir; os demais erros definitivos saem.
-    const blocked = failed.filter((write) => write.method === 'POST');
-    for (const write of blocked) {
-      const retries = write.blockedRetries ?? 0;
-      const retryable =
-        RETRYABLE_BLOCKS.has(write.blockedCode ?? '') && retries < MAX_BLOCKED_RETRIES;
-      const delay = retryable ? BLOCKED_DELAYS[Math.min(retries, BLOCKED_DELAYS.length - 1)] : 0;
-      await this.store.enqueue({
-        ...write,
-        blocked: true,
-        blockedNextAt: delay > 0 ? Date.now() + delay : undefined,
-      });
-      if (delay > 0) {
-        this.scheduleBlockedRetry(delay);
-      }
+    if (localIds.size > 0) {
+      const queue = await this.store.listQueue();
+      await this.store.removeFromQueue(
+        queue
+          .filter((write) => write.itemId && localIds.has(write.itemId))
+          .map((write) => write.id),
+      );
     }
-    await this.store.removeFromQueue(
-      failed.filter((write) => write.method !== 'POST').map((write) => write.id),
-    );
     await this.refresh();
   }
 
-  private scheduleBlockedRetry(delay: number): void {
-    if (this.blockedTimer) {
-      return;
+  private failureMessage(write: FailedWrite): string {
+    const body = (write.body ?? {}) as { name?: unknown };
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const suffix = write.method === 'POST' ? ' Nada foi adicionado.' : '';
+    switch (write.blockedCode) {
+      case 'duplicate_name':
+        return name ? `"${name}" já está na lista.` : 'Já existe um item com esse nome na lista.';
+      case 'list_full':
+        return 'A lista atingiu o limite de itens.' + suffix;
+      case 'invalid_name':
+        return 'O nome do item não foi aceito pelo servidor.' + suffix;
+      case 'invalid_quantity':
+        return 'A quantidade do item não foi aceita pelo servidor.' + suffix;
+      case 'invalid_item':
+      case 'invalid_body':
+      case 'validation_failed':
+        return 'O servidor recusou os dados do item.' + suffix;
+      default:
+        return write.method === 'POST'
+          ? 'Um item novo não pôde ser salvo no servidor.'
+          : write.method === 'DELETE'
+            ? 'Uma remoção não pôde ser confirmada.'
+            : 'Uma edição não pôde ser salva no servidor.';
     }
-    this.blockedTimer = setTimeout(() => {
-      this.blockedTimer = null;
-      void this.retryBlocked();
-    }, delay);
   }
 }

@@ -49,7 +49,14 @@ public class Store {
   }
 
   public DocumentReference nameIndex(String hid, String nameKey) {
-    return household(hid).collection("names").document(nameKey);
+    // Firestore trata "/" como separador de caminho: só ele é codificado, e a chave é
+    // minúscula, então "%2F" nunca colide com um "%2f" literal no nome.
+    String id = nameKey.replace("/", "%2F");
+    // Ids reservados pelo Firestore, que a chave minúscula ainda pode produzir.
+    if (id.equals(".") || id.equals("..") || (id.startsWith("__") && id.endsWith("__"))) {
+      id = "~" + id;
+    }
+    return household(hid).collection("names").document(id);
   }
 
   public CollectionReference favorites(String hid) {

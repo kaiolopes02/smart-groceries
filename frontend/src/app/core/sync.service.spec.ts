@@ -176,95 +176,54 @@ describe('SyncService', () => {
     expect(store.writes).toHaveLength(0);
   });
 
-  it('não descarta criação recusada: fica bloqueada para correção', async () => {
+  it('descarta criação recusada por nome duplicado e avisa com o nome do corpo', async () => {
     const store = fakeStore([write({ method: 'POST', path: '/api/items', changes: undefined })]);
-    const { service, api } = setup(store, async () => {
+    const { service } = setup(store, async () => {
       throw new ApiError(409, 'duplicate_name', 'Já existe.');
     });
 
     await service.flush();
 
-    expect(store.writes).toHaveLength(1);
-    expect(store.writes[0].blocked).toBe(true);
-    expect(store.writes[0].blockedCode).toBe('duplicate_name');
-    expect(service.failures().length).toBe(1);
+    expect(store.writes).toHaveLength(0);
+    expect(service.pendingCount()).toBe(0);
+    expect(service.failures()).toContain('"Leite" já está na lista.');
+    expect(service.revision()).toBeGreaterThan(0);
+  });
+
+  it('descarta criação recusada por lista cheia e avisa sobre o limite', async () => {
+    const store = fakeStore([write({ method: 'POST', path: '/api/items', changes: undefined })]);
+    const { service } = setup(store, async () => {
+      throw new ApiError(409, 'list_full', 'A lista atingiu o limite.');
+    });
 
     await service.flush();
-    expect(api.request).toHaveBeenCalledOnce();
-  });
 
-  it('reenvia sozinha a criação bloqueada por conflito condicional', async () => {
-    const store = fakeStore([
-      write({
-        method: 'POST',
-        path: '/api/items',
-        itemId: 'local-1',
-        changes: undefined,
-        blocked: true,
-        blockedCode: 'list_full',
-        blockedRetries: 0,
-      }),
-    ]);
-    const { service, api } = setup(store, async () => ({ ...item, id: 'srv-1', version: 0 }));
-
-    await service.retryBlocked();
-
-    expect(api.request).toHaveBeenCalledOnce();
     expect(store.writes).toHaveLength(0);
+    expect(service.pendingCount()).toBe(0);
+    expect(service.failures().join(' ')).toContain('limite');
+    expect(service.revision()).toBeGreaterThan(0);
   });
 
-  it('respeita o intervalo antes de tentar de novo', async () => {
-    const store = fakeStore([
-      write({
-        method: 'POST',
-        path: '/api/items',
-        itemId: 'local-1',
-        changes: undefined,
-        blocked: true,
-        blockedCode: 'duplicate_name',
-        blockedRetries: 0,
-        blockedNextAt: Date.now() + 60_000,
-      }),
-    ]);
+  it('purga entrada legada bloqueada sem enviar nada', async () => {
+    const legacy = {
+      ...write({ method: 'POST', path: '/api/items', changes: undefined }),
+      blocked: true,
+      blockedCode: 'duplicate_name',
+    } as QueuedWrite;
+    const store = fakeStore([legacy]);
     const { service, api } = setup(store, async () => ({}));
 
-    await service.retryBlocked();
+    await service.flush();
 
     expect(api.request).not.toHaveBeenCalled();
-    expect(store.writes).toHaveLength(1);
+    expect(store.writes).toHaveLength(0);
+    expect(service.pendingCount()).toBe(0);
+    expect(service.revision()).toBeGreaterThan(0);
   });
 
-  it('não reenvia criação bloqueada por validação', async () => {
-    const store = fakeStore([
-      write({
-        method: 'POST',
-        path: '/api/items',
-        itemId: 'local-1',
-        changes: undefined,
-        blocked: true,
-        blockedCode: 'invalid_item',
-      }),
-    ]);
-    const { service, api } = setup(store, async () => ({}));
-
-    await service.retryBlocked();
-
-    expect(api.request).not.toHaveBeenCalled();
-    expect(store.writes).toHaveLength(1);
-  });
-
-  it('corrigir a criação bloqueada reenvia o corpo novo', async () => {
+  it('reenvia criação corrigida depois de erro definitivo', async () => {
     let failing = true;
-    const store = fakeStore([
-      write({
-        id: 'w1',
-        method: 'POST',
-        path: '/api/items',
-        itemId: 'local-1',
-        body: { name: 'Leite', clientRequestId: 'abc' },
-        changes: undefined,
-      }),
-    ]);
+    const store = fakeStore([]);
     const { service, api } = setup(store, async () => {
       if (failing) {
         throw new ApiError(422, 'invalid_item', 'Item inválido.');
@@ -272,13 +231,27 @@ describe('SyncService', () => {
       return { ...item, id: 'srv-1', version: 0 };
     });
 
+    await service.enqueue({
+      method: 'POST',
+      path: '/api/items',
+      itemId: 'local-1',
+      body: { name: 'Leite' },
+    });
     await service.flush();
+    expect(store.writes).toHaveLength(0);
+
     failing = false;
-    await service.updateItemWrite('local-1', { name: 'Leite integral' });
+    await service.enqueue({
+      method: 'POST',
+      path: '/api/items',
+      itemId: 'local-1',
+      body: { name: 'Leite integral' },
+    });
     await service.flush();
 
     expect(api.request).toHaveBeenCalledTimes(2);
     expect(store.writes).toHaveLength(0);
+    expect(service.failures()).toHaveLength(0);
     expect(service.failedItems().size).toBe(0);
   });
 
@@ -366,6 +339,79 @@ describe('SyncService', () => {
 
     expect(store.writes.map((entry) => entry.id)).toEqual(['w2']);
     expect(service.pendingItems().has('local-1')).toBe(false);
+  });
+
+  it('cancela item cuja criação está em voo sem deixar a escrita na fila', async () => {
+    let resolveRequest!: (value: unknown) => void;
+    const pending = new Promise<unknown>((resolve) => {
+      resolveRequest = resolve;
+    });
+    let notifyRequest!: () => void;
+    const requested = new Promise<void>((resolve) => {
+      notifyRequest = resolve;
+    });
+    const store = fakeStore([
+      write({ method: 'POST', path: '/api/items', itemId: 'local-1', changes: undefined }),
+      write({ id: 'w2', itemId: 'other' }),
+    ]);
+    const { service } = setup(store, async () => {
+      notifyRequest();
+      return pending;
+    });
+
+    const flushing = service.flush();
+    await requested;
+    await service.cancelItem('local-1');
+
+    expect(store.writes.map((entry) => entry.id)).toEqual(['w2']);
+    expect(service.pendingItems().has('local-1')).toBe(false);
+
+    resolveRequest({});
+    await flushing;
+  });
+
+  it('remove no servidor quando a criação já voltou e o id real é conhecido', async () => {
+    const store = fakeStore([]);
+    const { service, api } = setup(store, async (method) =>
+      method === 'POST' ? { ...item, id: 'srv-1', version: 0 } : {},
+    );
+
+    await service.enqueue({
+      method: 'POST',
+      path: '/api/items',
+      itemId: 'local-1',
+      body: { name: 'Leite' },
+    });
+    await service.flush();
+    expect(service.pendingCount()).toBe(0);
+
+    await service.cancelItem('local-1');
+    await service.flush();
+
+    expect(api.request).toHaveBeenLastCalledWith('DELETE', '/api/items/srv-1', undefined);
+  });
+
+  it('corrige criação legada bloqueada sem deixá-la ser purgada', async () => {
+    const legacy = {
+      ...write({
+        id: 'w1',
+        method: 'POST',
+        path: '/api/items',
+        itemId: 'local-1',
+        body: { name: 'Leite', clientRequestId: 'abc' },
+        changes: undefined,
+      }),
+      blocked: true,
+      blockedCode: 'duplicate_name',
+    } as QueuedWrite;
+    const store = fakeStore([legacy]);
+    const { service, api } = setup(store, async () => ({ ...item, id: 'srv-1', version: 0 }));
+
+    await service.updateItemWrite('local-1', { name: 'Leite integral' });
+    await service.flush();
+
+    expect(api.request).toHaveBeenCalledOnce();
+    expect(store.writes).toHaveLength(0);
   });
 
   it('aceita fila legada sem uid', async () => {

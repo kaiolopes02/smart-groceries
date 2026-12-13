@@ -316,10 +316,22 @@ export class FavoritesPage {
   }
 
   protected async addToList(favorite: Favorite): Promise<void> {
-    await this.run(async () => {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    try {
       await this.api.post(`/api/favorites/${favorite.id}/add-to-list`);
       this.notices.info(`"${favorite.name}" foi adicionado à lista.`);
-    }, false);
+    } catch (error) {
+      this.notices.error(
+        error instanceof ApiError && error.code === 'duplicate_name'
+          ? `"${favorite.name}" já está na lista.`
+          : this.message(error),
+      );
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   protected async remove(favorite: Favorite): Promise<void> {

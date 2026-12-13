@@ -18,9 +18,11 @@ public final class Text {
         .replaceAll("\\s{2,}", " ");
   }
 
-  /** Chave de unicidade: sem diferenciar maiúsculas. */
+  /** Chave de unicidade: sem acento e sem diferenciar maiúsculas. */
   public static String key(String value) {
-    return clean(value).toLowerCase(Locale.ROOT);
+    return Normalizer.normalize(clean(value), Normalizer.Form.NFD)
+        .replaceAll("\\p{M}+", "")
+        .toLowerCase(Locale.ROOT);
   }
 
   public static boolean blank(String value) {

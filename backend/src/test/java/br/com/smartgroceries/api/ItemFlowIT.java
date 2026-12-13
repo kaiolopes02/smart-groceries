@@ -309,4 +309,76 @@ class ItemFlowIT extends ApiIT {
                 .andReturn());
     assertThat(second.get("id").asText()).isEqualTo(first.get("id").asText());
   }
+
+  @Test
+  void rejectsAccentVariantDuplicates() throws Exception {
+    String uid = newUid();
+    createHousehold(uid, "Casa");
+
+    JsonNode sugar = createItem(uid, "Açúcar", 500);
+    String sugarId = sugar.get("id").asText();
+
+    for (String variant : new String[] {"Acucar", "AÇÚCAR"}) {
+      mvc.perform(
+              post("/api/items")
+                  .header("Authorization", bearer(uid))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(
+                      "{\"name\":\""
+                          + variant
+                          + "\",\"category\":\"ALIMENTOS\",\"quantity\":1,\"unit\":\"UN\"}"))
+          .andExpect(status().isConflict());
+    }
+
+    JsonNode rice = createItem(uid, "Arroz", 2590);
+    String riceId = rice.get("id").asText();
+    long version = rice.get("version").asLong();
+
+    mvc.perform(
+            patch("/api/items/" + riceId)
+                .header("Authorization", bearer(uid))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"name\":\"Açúcar\",\"category\":\"ALIMENTOS\",\"quantity\":1,\"unit\":\"UN\",\"priceCents\":2590,\"version\":"
+                        + version
+                        + "}"))
+        .andExpect(status().isConflict());
+
+    mvc.perform(
+            patch("/api/items/" + riceId)
+                .header("Authorization", bearer(uid))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"name\":\"ARROZ\",\"category\":\"ALIMENTOS\",\"quantity\":1,\"unit\":\"UN\",\"priceCents\":2590,\"version\":"
+                        + version
+                        + "}"))
+        .andExpect(status().isOk());
+
+    mvc.perform(delete("/api/items/" + sugarId).header("Authorization", bearer(uid)))
+        .andExpect(status().isOk());
+    mvc.perform(
+            post("/api/items")
+                .header("Authorization", bearer(uid))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"name\":\"Acucar\",\"category\":\"ALIMENTOS\",\"quantity\":1,\"unit\":\"UN\"}"))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void acceptsNamesWithSlashInTheIndex() throws Exception {
+    String uid = newUid();
+    createHousehold(uid, "Casa");
+
+    JsonNode created = createItem(uid, "Leite/creme", 500);
+    assertThat(created.get("name").asText()).isEqualTo("Leite/creme");
+
+    mvc.perform(
+            post("/api/items")
+                .header("Authorization", bearer(uid))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"name\":\"leite/creme\",\"category\":\"ALIMENTOS\",\"quantity\":1,\"unit\":\"UN\"}"))
+        .andExpect(status().isConflict());
+  }
 }

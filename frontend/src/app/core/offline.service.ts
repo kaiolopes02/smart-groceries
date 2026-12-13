@@ -26,14 +26,6 @@ export interface QueuedWrite {
   /** Versão conhecida quando a intenção foi criada. */
   baseVersion?: number;
   attempts?: number;
-  /** Erro definitivo: fica na fila para correção, mas não é reenviado sozinho. */
-  blocked?: boolean;
-  /** Código do erro que bloqueou; só conflitos condicionais voltam sozinhos. */
-  blockedCode?: string;
-  /** Quantas vezes o envio automático já foi tentado. */
-  blockedRetries?: number;
-  /** Próximo instante permitido para o retry automático. */
-  blockedNextAt?: number;
 }
 
 /** Entradas legadas (sem uid) ficam disponíveis para a sessão que está migrando. */

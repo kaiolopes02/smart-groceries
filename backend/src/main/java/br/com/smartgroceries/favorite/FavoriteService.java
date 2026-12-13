@@ -75,19 +75,31 @@ public class FavoriteService {
     String hid = membership.householdId();
     String name = ItemService.validName(input.name());
     String nameKey = Text.key(name);
-    if (!Store.awaitValue(store.favorites(hid).whereEqualTo("nameKey", nameKey).limit(1).get())
-        .isEmpty()) {
-      throw ApiException.conflict("duplicate_favorite", "Favorito já existe.");
-    }
-    if (Store.awaitValue(store.favorites(hid).limit(maxFavorites).get()).size() >= maxFavorites) {
-      throw ApiException.conflict(
-          "favorites_full", "Limite de " + maxFavorites + " favoritos atingido.");
-    }
     DocumentReference ref = store.favorites(hid).document();
     Instant now = Instant.now();
     Map<String, Object> data = data(name, nameKey, input, ItemService.toMilli(input.quantity()), now);
     data.put("createdAt", Store.ts(now));
-    Store.awaitValue(ref.set(data));
+    // Scan, limite e escrita na mesma transação: duas abas não criam o mesmo favorito.
+    Store.awaitValue(
+        store
+            .db()
+            .runTransaction(
+                tx -> {
+                  List<QueryDocumentSnapshot> current =
+                      Store.txQuery(tx, store.favorites(hid)).getDocuments();
+                  // Compara o nome limpo, não a chave gravada: legado pode ter acento.
+                  for (QueryDocumentSnapshot doc : current) {
+                    if (nameKey.equals(Text.key(Store.str(doc, "name")))) {
+                      throw ApiException.conflict("duplicate_favorite", "Favorito já existe.");
+                    }
+                  }
+                  if (current.size() >= maxFavorites) {
+                    throw ApiException.conflict(
+                        "favorites_full", "Limite de " + maxFavorites + " favoritos atingido.");
+                  }
+                  tx.set(ref, data);
+                  return null;
+                }));
     events.publish(hid, "favorite_created");
     return view(Store.await(ref.get()));
   }
@@ -110,14 +122,13 @@ public class FavoriteService {
                   if (!favorite.exists()) {
                     throw ApiException.notFound("Favorito não encontrado.");
                   }
-                  if (!nameKey.equals(Store.str(favorite, "nameKey"))) {
-                    List<QueryDocumentSnapshot> sameName =
-                        Store.txQuery(
-                                tx,
-                                store.favorites(hid).whereEqualTo("nameKey", nameKey).limit(2))
-                            .getDocuments();
-                    if (sameName.stream().anyMatch(doc -> !doc.getId().equals(id))) {
-                      throw ApiException.conflict("duplicate_favorite", "Favorito já existe.");
+                  if (!nameKey.equals(Text.key(Store.str(favorite, "name")))) {
+                    for (QueryDocumentSnapshot other :
+                        Store.txQuery(tx, store.favorites(hid)).getDocuments()) {
+                      if (!other.getId().equals(id)
+                          && nameKey.equals(Text.key(Store.str(other, "name")))) {
+                        throw ApiException.conflict("duplicate_favorite", "Favorito já existe.");
+                      }
                     }
                   }
 
@@ -149,6 +160,16 @@ public class FavoriteService {
                     throw ApiException.conflict(
                         "duplicate_name", "Já existe um item com esse nome na lista.");
                   }
+                  // Leituras antes de qualquer escrita, inclusive o índice antigo do item ligado.
+                  String targetOldKey = target == null ? null : Store.str(target, "nameKey");
+                  DocumentReference previousIndex =
+                      targetOldKey != null
+                              && !targetOldKey.isEmpty()
+                              && !targetOldKey.equals(nameKey)
+                          ? store.nameIndex(hid, targetOldKey)
+                          : null;
+                  DocumentSnapshot previousIndexDoc =
+                      previousIndex == null ? null : Store.txGet(tx, previousIndex);
 
                   // Vários itens ligados não podem receber o mesmo nome: mantém o principal.
                   for (QueryDocumentSnapshot doc : linked) {
@@ -161,9 +182,10 @@ public class FavoriteService {
                       data(name, nameKey, input, quantityMilli, now),
                       com.google.cloud.firestore.SetOptions.merge());
                   if (target != null) {
-                    String oldKey = Store.str(target, "nameKey");
-                    if (oldKey != null && !oldKey.equals(nameKey)) {
-                      tx.delete(store.nameIndex(hid, oldKey));
+                    if (previousIndexDoc != null
+                        && previousIndexDoc.exists()
+                        && target.getId().equals(Store.str(previousIndexDoc, "itemId"))) {
+                      tx.delete(previousIndex);
                     }
                     tx.update(
                         target.getReference(),
