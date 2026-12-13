@@ -15,6 +15,13 @@ export class SessionService {
   readonly error = signal('');
 
   async load(): Promise<Profile | null> {
+    // Pode trocar o uid antes da leitura: o backend não pode criar família nova cedo demais.
+    await this.auth.ensureRecovered();
+    // Família anterior conhecida e não recuperada: não cria outra sem o usuário decidir.
+    if (this.auth.recoveryError()) {
+      this.profile.set(null);
+      return null;
+    }
     if (!this.auth.user()) {
       this.profile.set(null);
       this.error.set(this.auth.error());
@@ -32,6 +39,11 @@ export class SessionService {
         // O gate assume a tela; isso não é falha de sessão nem derruba o boot.
         this.error.set('');
         this.consent.requireAcceptance();
+        return null;
+      }
+      if (error instanceof ApiError && error.isRetryable) {
+        // Sem servidor o app segue com o retrato local; não é sessão inválida.
+        this.error.set('');
         return null;
       }
       this.error.set(

@@ -29,14 +29,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
   private final int general;
   private final int export;
   private final int invite;
+  private final int recover;
 
   public RateLimitFilter(
       @Value("${app.limits.requests-per-minute}") int general,
       @Value("${app.limits.export-per-minute}") int export,
-      @Value("${app.limits.invite-per-minute}") int invite) {
+      @Value("${app.limits.invite-per-minute}") int invite,
+      @Value("${app.limits.recover-per-minute:20}") int recover) {
     this.general = general;
     this.export = export;
     this.invite = invite;
+    this.recover = recover;
   }
 
   @Override
@@ -59,9 +62,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
     } else if (path.contains("/invites")) {
       limit = invite;
       bucket = "invite";
+    } else if (path.equals("/api/devices/recover") || path.equals("/api/devices/forget")) {
+      limit = recover;
+      bucket = "recover";
     }
 
-    String key = bucket + ":" + identity();
+    String key =
+        bucket + ":"
+            + (path.equals("/api/devices/recover") || path.equals("/api/devices/forget")
+                ? "ip:" + request.getRemoteAddr()
+                : identity(request));
     long now = System.currentTimeMillis();
     int maxHits = limit;
     boolean[] limited = new boolean[1];
@@ -107,12 +117,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
   }
 
-  private String identity() {
+  private String identity(HttpServletRequest request) {
     var authentication = SecurityContextHolder.getContext().getAuthentication();
     if (authentication != null && authentication.getPrincipal() instanceof AppUser user) {
       return user.uid();
     }
-    // Sem token, o único endpoint público é /api/health, que não passa por aqui.
-    return "anonymous";
+    // Rota pública (recuperação de aparelho): sem uid, limita por origem.
+    return "ip:" + request.getRemoteAddr();
   }
 }

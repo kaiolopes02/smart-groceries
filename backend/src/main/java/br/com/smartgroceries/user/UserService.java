@@ -32,6 +32,7 @@ public class UserService {
 
   /** Perfil mínimo: sem e-mail e sem nome completo no banco. */
   public Map<String, Object> me(String uid) {
+    requireNotDeleted(uid);
     DocumentSnapshot doc = Store.await(store.user(uid).get());
     if (!doc.exists()) {
       Store.awaitValue(
@@ -74,6 +75,7 @@ public class UserService {
   }
 
   public Map<String, Object> update(String uid, String displayName, String theme) {
+    requireNotDeleted(uid);
     Map<String, Object> changes = new LinkedHashMap<>();
     if (displayName != null) {
       String clean = Text.clean(displayName);
@@ -94,5 +96,15 @@ public class UserService {
     Store.awaitValue(store.user(uid).set(changes, com.google.cloud.firestore.SetOptions.merge()));
     audit.log("profile_updated", uid, "user", "ok");
     return me(uid);
+  }
+
+  /** Conta excluída não pode ser recriada por um token ainda em cache. */
+  private void requireNotDeleted(String uid) {
+    if (Store.await(store.deletion(uid).get()).exists()) {
+      throw new ApiException(
+          org.springframework.http.HttpStatus.GONE,
+          "account_deleted",
+          "Esta conta foi excluída.");
+    }
   }
 }

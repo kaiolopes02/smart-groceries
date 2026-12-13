@@ -110,11 +110,27 @@ public class ItemService {
             "updatedAt", Store.ts(now),
             "updatedBy", uid);
 
+    String[] existing = new String[1];
     Store.awaitValue(
         store
             .db()
             .runTransaction(
                 tx -> {
+                  // A checagem de idempotência precisa estar na mesma transação da escrita:
+                  // duas abas com o mesmo clientRequestId não podem criar itens diferentes.
+                  if (input.clientRequestId() != null) {
+                    var found =
+                        Store.txQuery(
+                            tx,
+                            store
+                                .items(hid)
+                                .whereEqualTo("clientRequestId", input.clientRequestId())
+                                .limit(1));
+                    if (!found.isEmpty()) {
+                      existing[0] = found.getDocuments().get(0).getId();
+                      return null;
+                    }
+                  }
                   DocumentSnapshot index = Store.txGet(tx, store.nameIndex(hid, nameKey));
                   if (index.exists()) {
                     throw ApiException.conflict(
@@ -127,6 +143,9 @@ public class ItemService {
                   return null;
                 }));
 
+    if (existing[0] != null) {
+      return get(hid, existing[0]);
+    }
     if (Boolean.TRUE.equals(input.recurring())) {
       syncFavorite(uid, hid, ref.getId(), name, nameKey, quantityMilli, input, favoriteId);
     }

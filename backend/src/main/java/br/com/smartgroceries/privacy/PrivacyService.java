@@ -9,7 +9,9 @@ import br.com.smartgroceries.web.ApiException;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
 import com.google.cloud.firestore.WriteBatch;
+import com.google.firebase.auth.AuthErrorCode;
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,6 +20,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -201,6 +204,26 @@ public class PrivacyService {
 
   /** Eliminação com cascata. Família compartilhada é preservada para os demais membros. */
   public void deleteAccount(String uid) {
+    // Tombstone bloqueia /api/me durante a janela de cache do token. Some se a exclusão falhar.
+    Instant now = Instant.now();
+    Store.awaitValue(
+        store
+            .deletion(uid)
+            .set(
+                Store.map(
+                    "at", Store.ts(now),
+                    "expiresAt", Store.ts(now.plusSeconds(30L * 24 * 3600)))));
+    try {
+      deleteAccountData(uid);
+    } catch (RuntimeException e) {
+      // Depois de qualquer escrita destrutiva o tombstone fica: o token em cache não pode
+      // ressuscitar a conta. O retry do DELETE não depende dele.
+      log.warn("account_delete_failed");
+      throw e;
+    }
+  }
+
+  private void deleteAccountData(String uid) {
     DocumentSnapshot user = Store.await(store.user(uid).get());
     String hid = Store.str(user, "householdId");
     if (hid != null && !hid.isBlank()) {
@@ -226,13 +249,31 @@ public class PrivacyService {
     for (QueryDocumentSnapshot doc : Store.awaitValue(store.consents(uid).get()).getDocuments()) {
       Store.awaitValue(doc.getReference().delete());
     }
+    // Sem o aparelho vinculado, um uid anônimo excluído não pode ser restaurado.
+    for (QueryDocumentSnapshot doc :
+        Store.awaitValue(
+                store.db().collection("devices").whereEqualTo("uid", uid).get())
+            .getDocuments()) {
+      Store.awaitValue(doc.getReference().delete());
+    }
     Store.awaitValue(store.user(uid).delete());
 
     if (deleteAuthUser) {
       try {
         firebaseAuth.deleteUser(uid);
+      } catch (FirebaseAuthException e) {
+        if (e.getAuthErrorCode() != AuthErrorCode.USER_NOT_FOUND) {
+          throw new ApiException(
+              org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
+              "delete_incomplete",
+              "A exclusão não terminou. Tente de novo.");
+        }
       } catch (Exception e) {
         log.warn("auth_user_delete_failed");
+        throw new ApiException(
+            org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
+            "delete_incomplete",
+            "A exclusão não terminou. Tente de novo.");
       }
     }
     audit.log("account_deleted", uid, "user", "ok");
@@ -242,6 +283,26 @@ public class PrivacyService {
     WriteBatch batch = store.db().batch();
     batch.delete(store.member(hid, uid));
     Store.awaitValue(batch.commit());
+  }
+
+  /** Tombstones antigos não precisam mais bloquear o uid. */
+  @Scheduled(fixedRate = 21_600_000)
+  public void cleanupDeletions() {
+    try {
+      var expired =
+          Store.awaitValue(
+                  store
+                      .db()
+                      .collection("deletions")
+                      .whereLessThan("expiresAt", Store.ts(Instant.now()))
+                      .get())
+              .getDocuments();
+      for (QueryDocumentSnapshot doc : expired) {
+        Store.awaitValue(doc.getReference().delete());
+      }
+    } catch (RuntimeException e) {
+      log.warn("deletion_cleanup_failed", e);
+    }
   }
 
   private Map<String, Object> consentView(DocumentSnapshot doc) {

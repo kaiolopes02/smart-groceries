@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, ApiService } from './api.service';
+import { ApiError } from './api-error';
+import { ApiService } from './api.service';
+import { AuthService } from './auth.service';
 import { NoticeService } from './notice.service';
 import { OfflineService, QueuedWrite } from './offline.service';
 import { SyncService } from './sync.service';
@@ -20,7 +22,7 @@ function fakeStore(initial: QueuedWrite[] = []) {
     listQueue: vi.fn(async () => [...writes]),
     removeFromQueue: vi.fn(async (ids: string[]) => {
       for (const id of ids) {
-        const index = writes.findIndex((write) => write.id === id);
+        const index = writes.findIndex((entry) => entry.id === id);
         if (index >= 0) {
           writes.splice(index, 1);
         }
@@ -34,12 +36,30 @@ function write(overrides: Partial<QueuedWrite> = {}): QueuedWrite {
     id: 'w1',
     method: 'PATCH',
     path: '/api/items/1',
-    body: { bought: true },
+    body: { name: 'Leite', version: 0 },
+    changes: { bought: true },
     at: 1,
     itemId: '1',
     ...overrides,
   };
 }
+
+const item = {
+  id: '1',
+  name: 'Leite',
+  category: 'ALIMENTOS' as const,
+  quantityMilli: 1000,
+  unit: 'UN' as const,
+  priceCents: 500,
+  bought: false,
+  includedInTotal: true,
+  recurring: false,
+  favoriteId: null,
+  version: 5,
+  createdAt: '',
+  updatedAt: '',
+  updatedBy: 'other',
+};
 
 describe('SyncService', () => {
   afterEach(() => {
@@ -50,11 +70,20 @@ describe('SyncService', () => {
   function setup(
     store: ReturnType<typeof fakeStore>,
     request: (method: string) => Promise<unknown>,
+    extras: {
+      get?: () => Promise<unknown>;
+      patch?: (path: string, body: unknown) => Promise<unknown>;
+    } = {},
   ) {
-    const api = { request: vi.fn(request) };
+    const api = {
+      request: vi.fn(request),
+      get: vi.fn(extras.get ?? (async () => ({ items: [item] }))),
+      patch: vi.fn(extras.patch ?? (async (_path: string, _body: unknown) => item)),
+    };
     TestBed.configureTestingModule({
       providers: [
         { provide: ApiService, useValue: api },
+        { provide: AuthService, useValue: { user: () => ({ uid: 'u1' }) } },
         { provide: OfflineService, useValue: store },
       ],
     });
@@ -88,33 +117,28 @@ describe('SyncService', () => {
     expect(service.pendingCount()).toBe(2);
   });
 
-  it('descarta erro de validação em vez de travar a fila', async () => {
+  it('remove erro de validação da fila e deixa o aviso visível', async () => {
     const store = fakeStore([write(), write({ id: 'w2' })]);
-    const requested: string[] = [];
-    const { service } = setup(store, async (method: string) => {
-      requested.push(method);
+    const { service } = setup(store, async () => {
       throw new ApiError(422, 'invalid_item', 'Item inválido.');
     });
-    const errors = vi.spyOn(TestBed.inject(NoticeService), 'error');
 
     await service.flush();
 
-    expect(requested).toHaveLength(2);
     expect(store.writes).toHaveLength(0);
-    expect(errors).toHaveBeenCalledTimes(1);
+    expect(service.failedItems().size).toBe(1);
+    expect(service.failures().length).toBe(1);
   });
 
   it('mantém a fila em erro de servidor ou de sessão', async () => {
     const store = fakeStore([write(), write({ id: 'w2' })]);
-    const requested: string[] = [];
-    const { service } = setup(store, async (method: string) => {
-      requested.push(method);
+    const { service, api } = setup(store, async () => {
       throw new ApiError(503, 'unavailable', 'Servidor indisponível.');
     });
 
     await service.flush();
 
-    expect(requested).toHaveLength(1);
+    expect(api.request).toHaveBeenCalledTimes(1);
     expect(store.writes).toHaveLength(2);
     expect(service.pendingCount()).toBe(2);
   });
@@ -131,29 +155,132 @@ describe('SyncService', () => {
     expect(service.pendingCount()).toBe(1);
   });
 
+  it('reenvia conflito de versão mesclando só os campos alterados', async () => {
+    const store = fakeStore([write()]);
+    const { service, api } = setup(
+      store,
+      async () => {
+        throw new ApiError(409, 'version_conflict', 'Outra pessoa alterou.');
+      },
+      { get: async () => ({ items: [item] }) },
+    );
+
+    await service.flush();
+
+    expect(api.patch).toHaveBeenCalledOnce();
+    const body = api.patch.mock.calls[0][1] as Record<string, unknown>;
+    expect(body['version']).toBe(5);
+    expect(body['bought']).toBe(true);
+    // Campos não tocados pelo usuário vêm da versão fresca do servidor.
+    expect(body['name']).toBe('Leite');
+    expect(store.writes).toHaveLength(0);
+  });
+
+  it('não descarta conflito de nome: fica visível como falha', async () => {
+    const store = fakeStore([write({ method: 'POST', path: '/api/items', changes: undefined })]);
+    const { service } = setup(store, async () => {
+      throw new ApiError(409, 'duplicate_name', 'Já existe.');
+    });
+
+    await service.flush();
+
+    expect(store.writes).toHaveLength(0);
+    expect(service.failures().length).toBe(1);
+  });
+
+  it('enfileirar já dispara o envio quando está online', async () => {
+    const store = fakeStore();
+    const { service, api } = setup(store, async () => ({}));
+
+    await service.enqueue({
+      method: 'PATCH',
+      path: '/api/items/1',
+      itemId: '1',
+      body: { name: 'Leite', version: 0 },
+      changes: { bought: true },
+    });
+    await service.flush();
+
+    expect(api.request).toHaveBeenCalledOnce();
+    expect(store.writes).toHaveLength(0);
+  });
+
+  it('duas edições no mesmo item viram uma só escrita', async () => {
+    const store = fakeStore([write()]);
+    const { service } = setup(store, async () => ({}));
+    service.online.set(false);
+
+    await service.enqueue({
+      method: 'PATCH',
+      path: '/api/items/1',
+      itemId: '1',
+      changes: { includedInTotal: false },
+    });
+
+    const merged = store.writes.find((entry) => entry.id === 'w1');
+    expect(merged?.changes).toEqual({ bought: true, includedInTotal: false });
+  });
+
   it('corrige o corpo da criação pendente sem trocar o id de requisição', async () => {
     const store = fakeStore([
-      write({ id: 'w1', method: 'POST', path: '/api/items', itemId: 'local-1', body: { name: 'Leite', clientRequestId: 'abc' } }),
+      write({
+        id: 'w1',
+        method: 'POST',
+        path: '/api/items',
+        itemId: 'local-1',
+        body: { name: 'Leite', clientRequestId: 'abc' },
+        changes: undefined,
+      }),
     ]);
     const { service } = setup(store, async () => ({}));
 
     await service.updateItemWrite('local-1', { bought: true });
 
-    expect(store.writes).toHaveLength(1);
-    expect(store.writes[0].body).toEqual({ name: 'Leite', clientRequestId: 'abc', bought: true });
+    const creation = store.writes.find((entry) => entry.id === 'w1');
+    expect(creation?.body).toEqual({ name: 'Leite', clientRequestId: 'abc', bought: true });
+  });
+
+  it('depois do POST, as escritas seguintes usam o id do servidor', async () => {
+    const store = fakeStore([
+      write({
+        id: 'w1',
+        method: 'POST',
+        path: '/api/items',
+        itemId: 'local-1',
+        changes: undefined,
+      }),
+      write({ id: 'w2', path: '/api/items/local-1', itemId: 'local-1' }),
+    ]);
+    const { service, api } = setup(store, async (method) =>
+      method === 'POST' ? { ...item, id: 'srv-1', version: 0 } : item,
+    );
+
+    await service.flush();
+
+    expect(api.request).toHaveBeenNthCalledWith(2, 'PATCH', '/api/items/srv-1', expect.anything());
+    expect(store.writes).toHaveLength(0);
   });
 
   it('cancela as escritas pendentes de um item removido offline', async () => {
     const store = fakeStore([
-      write({ id: 'w1', method: 'POST', itemId: 'local-1' }),
-      write({ id: 'w2', method: 'PATCH', itemId: 'other' }),
+      write({ id: 'w1', method: 'POST', itemId: 'local-1', changes: undefined }),
+      write({ id: 'w2', itemId: 'other' }),
     ]);
     const { service } = setup(store, async () => ({}));
 
     await service.cancelItem('local-1');
 
     expect(store.writes.map((entry) => entry.id)).toEqual(['w2']);
-    expect(service.pendingCount()).toBe(1);
     expect(service.pendingItems().has('local-1')).toBe(false);
+  });
+
+  it('aceita fila legada sem uid', async () => {
+    const store = fakeStore([write({ uid: undefined })]);
+    const { service, api } = setup(store, async () => ({}));
+
+    await service.flush();
+
+    expect(api.request).toHaveBeenCalledOnce();
+    expect(store.writes).toHaveLength(0);
   });
 });

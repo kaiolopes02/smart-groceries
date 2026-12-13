@@ -1,58 +1,88 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import {
   User,
   connectAuthEmulator,
   getAuth,
   onAuthStateChanged,
   signInAnonymously,
+  signInWithCustomToken,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
 import { environment } from '../../environments/environment';
-import { readSession, writeSession } from './storage';
+import { ApiError } from './api-error';
+import { DeviceService } from './device.service';
+import { OfflineService } from './offline.service';
+
+/** Erros em que o Firebase diz que o usuário não existe mais, não que a rede falhou. */
+const SESSION_CODES = new Set([
+  'auth/user-token-expired',
+  'auth/invalid-user-token',
+  'auth/user-not-found',
+  'auth/user-disabled',
+  'auth/user-token-revoked',
+]);
+
+const BOOT_TIMEOUT_MS = 12_000;
+
+function timeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([
+    promise,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+  ]);
+}
 
 /** Sessão anônima: o usuário entra no site e já pode usar. */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly auth = getAuth();
+  private readonly devices = inject(DeviceService);
+  private readonly offline = inject(OfflineService);
   readonly user = signal<User | null>(null);
   readonly error = signal('');
+  /** Falhou ao recuperar a família antiga; a tela mostra como resolver. */
+  readonly recoveryError = signal('');
+  /** Só permite "começar de novo" quando a recuperação não é apenas transitória. */
+  readonly recoveryPermanent = signal(false);
   readonly ready: Promise<void>;
-  private recovering = false;
+
+  private tokenPromise: Promise<string | null> | null = null;
+  private recoveryPromise: Promise<void> | null = null;
+  private recovered = false;
 
   constructor() {
     if (environment.useEmulators) {
       connectAuthEmulator(this.auth, `http://${location.hostname}:9099`, { disableWarnings: true });
     }
-    this.ready = new Promise<void>((resolve) => {
-      onAuthStateChanged(this.auth, (user) => {
-        if (user) {
-          this.user.set(user);
-          resolve();
-          return;
-        }
-        // Durante a recuperação o signIn é feito por restart(); evita duplicar.
-        if (!this.recovering) {
-          void this.signIn().then(resolve);
-        }
-      });
+    this.ready = this.boot();
+    onAuthStateChanged(this.auth, (user) => {
+      if (user) {
+        this.user.set(user);
+      }
     });
   }
 
-  async token(): Promise<string | null> {
+  /** Nunca troca o uid por falha de rede: devolve erro para o chamador decidir. */
+  async token(forceRefresh = false): Promise<string | null> {
+    await this.ready;
     const user = this.user();
     if (!user) {
-      return null;
+      throw new ApiError(401, 'session_invalid', 'Sessão não iniciada. Recarregue a página.');
     }
-    try {
-      return await user.getIdToken();
-    } catch {
-      // Sessão órfã (ex.: emulador reiniciado sem a conta). Recomeça anônima uma vez.
-      await this.restart();
-      return (await this.user()?.getIdToken()) ?? null;
+    if (!forceRefresh && this.tokenPromise) {
+      return this.tokenPromise;
     }
+    const promise = this.readToken(user, forceRefresh).finally(() => {
+      if (this.tokenPromise === promise) {
+        this.tokenPromise = null;
+      }
+    });
+    if (!forceRefresh) {
+      this.tokenPromise = promise;
+    }
+    return promise;
   }
 
-  /** Descarta a sessão local e recria. Chamado pelo banner e pelo 401. */
+  /** Descarta a sessão local e recria. Chamado apenas pelo botão explícito. */
   async reset(): Promise<void> {
     // Com token órfão o signOut pode ficar pendurado na rede; 2 s é o teto.
     await Promise.race([
@@ -63,50 +93,194 @@ export class AuthService {
     location.reload();
   }
 
-  /** Recomeça a sessão no máximo uma vez a cada 15 s, para não entrar em laço. */
-  recoverOnce(): void {
-    const key = 'smart-groceries-recover';
-    const last = Number(readSession(key) ?? 0);
-    if (Date.now() - last < 15_000) {
-      return;
-    }
-    writeSession(key, String(Date.now()));
-    void this.reset();
-  }
-
-  /** Sai da sessão atual; o listener cria uma anônima nova em seguida. */
+  /** Sai da sessão atual e cria uma anônima nova. */
   async signOut(): Promise<void> {
-    await this.dropUser();
-  }
-
-  private async signIn(): Promise<void> {
+    this.recovered = false;
+    await firebaseSignOut(this.auth);
+    this.user.set(null);
     try {
       const credential = await signInAnonymously(this.auth);
       this.user.set(credential.user);
+    } catch {
+      this.error.set('Não foi possível iniciar uma sessão nova.');
+    }
+  }
+
+  /** Exclusão de conta: o vínculo deste aparelho não deve ressuscitar o uid apagado. */
+  async forgetDevice(): Promise<void> {
+    await this.devices.clear();
+    await this.offline.clearAll().catch(() => undefined);
+  }
+
+  /** Falha de recuperação: o usuário escolhe começar uma família nova de propósito. */
+  async startFresh(): Promise<void> {
+    const forgotten = await this.devices.forget();
+    if (!forgotten) {
+      this.recoveryError.set(
+        'Sem conexão para desvincular este aparelho. Tente de novo quando a rede voltar.',
+      );
+      return;
+    }
+    await this.devices.clear();
+    await this.offline.clearAll().catch(() => undefined);
+    this.recoveryError.set('');
+    this.recoveryPermanent.set(false);
+    this.recovered = true;
+    await this.reset();
+  }
+
+  /**
+   * Recupera o uid antigo quando o Firebase perdeu a sessão local.
+   * Chamado no boot e antes de qualquer leitura de perfil.
+   */
+  async ensureRecovered(): Promise<void> {
+    await this.ready;
+    const user = this.user();
+    if (!user || this.recovered) {
+      return;
+    }
+    if (this.recoveryPromise) {
+      return this.recoveryPromise;
+    }
+    this.recoveryPermanent.set(false);
+    this.recoveryPromise = this.recoverIfNeeded(user).finally(() => {
+      this.recoveryPromise = null;
+    });
+    return this.recoveryPromise;
+  }
+
+  /** Vincula a chave do aparelho ao uid atual; roda depois do aceite legal. */
+  async ensureDeviceRegistered(): Promise<void> {
+    const user = this.user();
+    if (!user || this.recoveryError()) {
+      return;
+    }
+    try {
+      const token = await this.token();
+      if (!token) {
+        return;
+      }
+      const ok = await this.devices.register(token);
+      if (ok) {
+        this.devices.setLastUid(user.uid);
+        this.recovered = true;
+        this.recoveryError.set('');
+        this.recoveryPermanent.set(false);
+      }
+    } catch {
+      // Sem rede: a chave fica guardada e o vínculo é tentado no próximo boot.
+    }
+  }
+
+  private async boot(): Promise<void> {
+    try {
+      await timeout(this.initialState(), BOOT_TIMEOUT_MS);
+      let user = this.auth.currentUser;
+      if (!user) {
+        user = (await signInAnonymously(this.auth)).user;
+      }
+      this.user.set(user);
+      await this.recoverIfNeeded(user);
       this.error.set('');
     } catch {
       this.error.set('Não foi possível iniciar a sessão. Verifique a conexão e recarregue.');
     }
   }
 
-  private async restart(): Promise<void> {
-    if (this.recovering) {
-      return;
-    }
-    this.recovering = true;
-    try {
-      await this.dropUser();
-      await this.signIn();
-    } catch {
-      this.error.set('Sessão expirada. Use "Recomeçar sessão" para continuar.');
-    } finally {
-      this.recovering = false;
-    }
+  /** Espera o Firebase restaurar (ou não) a sessão persistida. */
+  private initialState(): Promise<void> {
+    return new Promise((resolve) => {
+      const unsubscribe = onAuthStateChanged(
+        this.auth,
+        () => {
+          unsubscribe();
+          resolve();
+        },
+        () => {
+          unsubscribe();
+          resolve();
+        },
+      );
+    });
   }
 
-  private async dropUser(): Promise<void> {
-    await firebaseSignOut(this.auth);
-    this.user.set(null);
+  private async recoverIfNeeded(user: User): Promise<void> {
+    const key = await this.devices.storedKey();
+    const lastUid = this.devices.lastUid();
+    if (!key) {
+      if (lastUid && lastUid !== user.uid) {
+        // Sabemos que havia família, mas a prova do aparelho sumiu: não recriar em silêncio.
+        this.recoveryPermanent.set(true);
+        this.recoveryError.set(
+          'A chave deste aparelho foi apagada. Peça um convite a um membro da família.',
+        );
+        return;
+      }
+      this.recovered = true;
+      return;
+    }
+    if (lastUid === user.uid) {
+      this.recovered = true;
+      return;
+    }
+    const result = await this.devices.recover();
+    if ('token' in result) {
+      try {
+        const credential = await signInWithCustomToken(this.auth, result.token);
+        this.user.set(credential.user);
+        this.devices.setLastUid(credential.user.uid);
+        this.recovered = true;
+        this.recoveryError.set('');
+        this.recoveryPermanent.set(false);
+        return;
+      } catch {
+        this.recoveryError.set(
+          'Não foi possível restaurar sua família agora. Tente de novo em instantes.',
+        );
+        return;
+      }
+    }
+    // A chave existe mas o vínculo no servidor não: primeira subida antes do registro.
+    if (!lastUid && result.error === 'not_found') {
+      return;
+    }
+    this.recoveryPermanent.set(result.error !== 'unavailable');
+    this.recoveryError.set(
+      result.error === 'gone'
+        ? 'A sessão deste aparelho não existe mais. Peça um convite a um membro da família.'
+        : result.error === 'unavailable'
+          ? 'Sem conexão para restaurar sua família. Vamos tentar de novo assim que a rede voltar.'
+          : 'Não foi possível restaurar sua família neste aparelho. Peça um convite a um membro.',
+    );
+  }
+
+  private async readToken(user: User, forceRefresh: boolean): Promise<string> {
+    try {
+      return await user.getIdToken(forceRefresh);
+    } catch (error) {
+      const code = String((error as { code?: string })?.code ?? '');
+      if (SESSION_CODES.has(code)) {
+        try {
+          // Uma última tentativa forçada antes de declarar a sessão perdida.
+          return await user.getIdToken(true);
+        } catch {
+          this.error.set('Sua sessão expirou. Use "Recomeçar sessão" para continuar.');
+          throw new ApiError(
+            401,
+            'session_invalid',
+            'Sua sessão expirou. Use "Recomeçar sessão" para continuar.',
+          );
+        }
+      }
+      if (!forceRefresh) {
+        try {
+          return await user.getIdToken(true);
+        } catch {
+          throw new ApiError(0, 'network_error', 'Sem conexão com o servidor.');
+        }
+      }
+      throw new ApiError(0, 'network_error', 'Sem conexão com o servidor.');
+    }
   }
 
   /**

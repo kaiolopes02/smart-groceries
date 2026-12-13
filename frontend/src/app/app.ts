@@ -37,7 +37,10 @@ export class App {
   private readonly router = inject(Router);
   protected readonly theme = inject(ThemeService);
   private lastFocusUrl = '';
+  private realtimeUid = '';
   protected readonly authError = this.auth.error;
+  protected readonly recoveryError = this.auth.recoveryError;
+  protected readonly recoveryPermanent = this.auth.recoveryPermanent;
   protected readonly sessionError = this.session.error;
   protected readonly waking = inject(ApiService).waking;
   protected readonly legalRoute = signal(this.isLegalUrl(this.router.url));
@@ -47,6 +50,18 @@ export class App {
 
   protected resetSession(): void {
     void this.auth.reset();
+  }
+
+  protected async retryRecovery(): Promise<void> {
+    this.auth.recoveryError.set('');
+    await this.auth.ensureRecovered();
+    if (!this.auth.recoveryError() && this.auth.user()) {
+      await this.session.load();
+    }
+  }
+
+  protected startFresh(): void {
+    void this.auth.startFresh();
   }
 
   constructor() {
@@ -60,23 +75,51 @@ export class App {
       // A fila offline só roda depois do aceite e com sessão ativa.
       if (this.signedIn() && this.consent.ready()) {
         this.sync.start();
+        void this.auth.ensureDeviceRegistered();
       }
     });
     effect(() => {
-      // Só abre o SSE quando há usuário e família; fecha ao sair.
-      if (this.signedIn() && this.hasHousehold()) {
+      // Só abre o SSE quando há usuário e família; reinicia se o uid recuperado mudar.
+      const uid = this.auth.user()?.uid ?? '';
+      const hasHousehold = this.hasHousehold();
+      if (uid !== this.realtimeUid) {
+        this.realtimeUid = uid;
+        this.realtime.stop();
+      }
+      if (uid && hasHousehold) {
         this.realtime.start();
       } else {
         this.realtime.stop();
       }
     });
     // SPA não move o foco sozinha: leitor de tela continua no link anterior.
-    this.router.events
-      .pipe(filter((event) => event instanceof NavigationEnd))
-      .subscribe(() => {
-        this.legalRoute.set(this.isLegalUrl(this.router.url));
-        this.focusContent();
+    this.router.events.pipe(filter((event) => event instanceof NavigationEnd)).subscribe(() => {
+      this.legalRoute.set(this.isLegalUrl(this.router.url));
+      this.focusContent();
+    });
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => {
+        void this.auth.ensureRecovered();
+        void this.auth.ensureDeviceRegistered();
+        // Uma leitura de perfil que falhou no cold start precisa de nova chance.
+        if (this.auth.user() && !this.session.profile()) {
+          void this.session.load();
+        }
       });
+      // Render free pode acordar fora do evento online; tenta o perfil até conseguir.
+      setInterval(() => {
+        if (
+          this.auth.user() &&
+          this.consent.ready() &&
+          !this.session.profile() &&
+          !this.session.loading() &&
+          !this.session.error() &&
+          !this.auth.recoveryError()
+        ) {
+          void this.session.load();
+        }
+      }, 10_000);
+    }
   }
 
   private isLegalUrl(url: string): boolean {

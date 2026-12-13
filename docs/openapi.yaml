@@ -18,6 +18,7 @@ tags:
   - name: compras
   - name: privacidade
   - name: tempo-real
+  - name: aparelho
 
 paths:
   /api/health:
@@ -34,6 +35,80 @@ paths:
                 properties:
                   status: { type: string, example: ok }
                   service: { type: string }
+
+  /api/devices:
+    post:
+      tags: [aparelho]
+      summary: Vincula a chave aleatória deste navegador à sessão atual
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceKey' }
+      responses:
+        '200':
+          description: Vínculo confirmado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: A chave já pertence a outra sessão
+    delete:
+      tags: [aparelho]
+      summary: Remove todos os vínculos deste usuário e revoga refresh tokens
+      responses:
+        '200':
+          description: Vínculos removidos
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503':
+          description: Não foi possível revogar agora
+
+  /api/devices/forget:
+    post:
+      tags: [aparelho]
+      summary: Apaga o vínculo usando a própria chave do aparelho
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceKey' }
+      responses:
+        '200': { description: Vínculo apagado }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { description: Chave desconhecida }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/devices/recover:
+    post:
+      tags: [aparelho]
+      summary: Troca a chave do aparelho por um token da sessão original
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceKey' }
+      responses:
+        '200':
+          description: Token customizado do Firebase
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404':
+          description: Chave desconhecida
+        '410':
+          description: A conta do Firebase não existe mais
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/me:
     get:
@@ -580,6 +655,17 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    DeviceKey:
+      type: object
+      required: [deviceKey]
+      properties:
+        deviceKey:
+          type: string
+          minLength: 32
+          maxLength: 128
+          pattern: '^[A-Za-z0-9_-]+$'
+          description: 32 bytes em base64url; nunca é gravada em claro no servidor
+
     Problem:
       type: object
       properties:

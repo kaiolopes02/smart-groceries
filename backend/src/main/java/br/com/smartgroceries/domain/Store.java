@@ -64,6 +64,18 @@ public class Store {
     return db.collection("invites").document(tokenHash);
   }
 
+  public DocumentReference device(String keyHash) {
+    return db.collection("devices").document(keyHash);
+  }
+
+  public CollectionReference devices() {
+    return db.collection("devices");
+  }
+
+  public DocumentReference deletion(String uid) {
+    return db.collection("deletions").document(uid);
+  }
+
   public CollectionReference consents(String uid) {
     return db.collection("consents").document(uid).collection("records");
   }

@@ -27,6 +27,20 @@ class AuthzIT extends ApiIT {
     mvc.perform(get("/api/privacy/export")).andExpect(status().isUnauthorized());
     mvc.perform(post("/api/items").contentType(MediaType.APPLICATION_JSON).content("{}"))
         .andExpect(status().isUnauthorized());
+    mvc.perform(
+            post("/api/devices")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"deviceKey\":\"" + "a".repeat(43) + "\"}"))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void deviceRecoveryIsPublicAndLeaksNothingForUnknownKey() throws Exception {
+    mvc.perform(
+            post("/api/devices/recover")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"deviceKey\":\"" + "a".repeat(43) + "\"}"))
+        .andExpect(status().isNotFound());
   }
 
   @Test

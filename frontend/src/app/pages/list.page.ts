@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiError, ApiService } from '../core/api.service';
+import { AuthService } from '../core/auth.service';
 import { ConfirmService } from '../core/confirm.service';
 import {
   brl,
@@ -70,6 +71,7 @@ interface ItemForm {
 })
 export class ListPage {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
   private readonly offline = inject(OfflineService);
   private readonly realtime = inject(RealtimeService);
   private readonly session = inject(SessionService);
@@ -100,6 +102,8 @@ export class ListPage {
   );
   protected readonly pendingIds = this.sync.pendingItems;
   protected readonly pendingCount = this.sync.pendingCount;
+  protected readonly failedIds = this.sync.failedItems;
+  protected readonly failures = this.sync.failures;
   protected readonly pendingLabel = computed(() => {
     const count = this.pendingCount();
     return count === 1
@@ -123,6 +127,8 @@ export class ListPage {
   private lastFocus: HTMLElement | null = null;
   private loadTimer: ReturnType<typeof setTimeout> | null = null;
   private lastRevision = 0;
+  private loadPromise: Promise<void> | null = null;
+  private loadSeq = 0;
 
   private readonly newNameInput = viewChild<ElementRef<HTMLInputElement>>('newName');
   private readonly editNameInput = viewChild<ElementRef<HTMLInputElement>>('editName');
@@ -190,7 +196,10 @@ export class ListPage {
       const revision = this.sync.revision();
       if (revision !== this.lastRevision) {
         this.lastRevision = revision;
-        void this.load(false);
+        // Só recarrega quando nada local está pendente; senão o servidor apagaria a otimista.
+        if (this.pendingCount() === 0) {
+          void this.load(false, true);
+        }
       }
     });
     effect(() => {
@@ -280,19 +289,67 @@ export class ListPage {
     return `${quantityField(grams)} kg = ${grams} g`;
   }
 
-  protected async load(showSpinner = true): Promise<void> {
+  protected async load(showSpinner = true, force = false): Promise<void> {
+    // Com fila pendente a tela local manda; o servidor ainda não tem a última palavra.
+    if (!force && this.sync.pendingCount() > 0) {
+      if (this.items().length === 0) {
+        await this.showCached();
+      }
+      this.loading.set(false);
+      return;
+    }
+    if (this.loadPromise && !force) {
+      return this.loadPromise;
+    }
+    const seq = ++this.loadSeq;
+    const promise = this.doLoad(showSpinner, seq);
+    this.loadPromise = promise;
+    try {
+      await promise;
+    } finally {
+      if (this.loadSeq === seq) {
+        this.loadPromise = null;
+      }
+    }
+  }
+
+  private sessionUid(): string | null {
+    return this.auth.user()?.uid ?? this.session.profile()?.uid ?? null;
+  }
+
+  private async showCached(): Promise<void> {
+    const uid = this.sessionUid();
+    const cached = await this.offline.loadSnapshot<ListResponse>(uid).catch(() => null);
+    if (cached) {
+      this.items.set(cached.items);
+      this.summary.set(cached.summary);
+    }
+  }
+
+  private async doLoad(showSpinner: boolean, seq: number): Promise<void> {
     if (showSpinner) {
       this.loading.set(true);
     }
+    const uid = this.sessionUid();
     try {
       const data = await this.api.get<ListResponse>('/api/items');
+      if (seq !== this.loadSeq) {
+        return;
+      }
       this.items.set(data.items);
       this.summary.set(data.summary);
-      await this.offline.saveSnapshot(data);
+      // Retrato é otimização: falha de IndexedDB não pode derrubar a lista carregada.
+      void this.offline.saveSnapshot(uid, data).catch(() => undefined);
     } catch (error) {
+      if (seq !== this.loadSeq) {
+        return;
+      }
       if (error instanceof ApiError && error.isOffline) {
-        const cached = await this.offline.loadSnapshot<ListResponse>();
+        const cached = await this.offline.loadSnapshot<ListResponse>(uid);
         if (cached) {
+          if (seq !== this.loadSeq) {
+            return;
+          }
           this.items.set(cached.items);
           this.summary.set(cached.summary);
           this.notices.info('Sem conexão. Mostrando a última lista salva.');
@@ -305,7 +362,9 @@ export class ListPage {
         );
       }
     } finally {
-      this.loading.set(false);
+      if (seq === this.loadSeq) {
+        this.loading.set(false);
+      }
     }
   }
 
@@ -338,39 +397,34 @@ export class ListPage {
       recurring: this.draft.recurring,
       clientRequestId: this.draft.clientRequestId ?? crypto.randomUUID(),
     });
-    await this.run(
-      async () => {
-        await this.api.post('/api/items', input);
-        this.resetDraft();
-      },
-      async () => {
-        const local: Item = {
-          id: `local-${crypto.randomUUID()}`,
-          name,
-          category: input.category,
-          quantityMilli: Math.round(input.quantity * 1000),
-          unit: input.unit,
-          priceCents: input.priceCents,
-          bought: false,
-          includedInTotal: true,
-          recurring: input.recurring ?? false,
-          favoriteId: null,
-          version: 1,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-          updatedBy: this.session.profile()?.uid ?? '',
-        };
-        this.setLocalItems([...this.items(), local]);
-        this.resetDraft();
-        await this.sync.enqueue({
-          method: 'POST',
-          path: '/api/items',
-          body: input,
-          itemId: local.id,
-        });
-        this.notices.info('Sem conexão. O item entra na lista e vai para o servidor depois.');
-      },
-    );
+    const local: Item = {
+      id: `local-${crypto.randomUUID()}`,
+      name,
+      category: input.category,
+      quantityMilli: Math.round(input.quantity * 1000),
+      unit: input.unit,
+      priceCents: input.priceCents,
+      bought: false,
+      includedInTotal: true,
+      recurring: input.recurring ?? false,
+      favoriteId: null,
+      version: 1,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      updatedBy: this.session.profile()?.uid ?? '',
+    };
+    // UI primeiro: a fila garante o envio, mesmo com o servidor dormindo.
+    this.setLocalItems([...this.items(), local]);
+    this.resetDraft();
+    await this.sync.enqueue({
+      method: 'POST',
+      path: '/api/items',
+      body: input,
+      itemId: local.id,
+    });
+    if (!this.sync.online()) {
+      this.notices.info('Salvo no aparelho. Vai para o servidor quando a conexão voltar.');
+    }
   }
 
   /** Só preenche com o favorito quando o usuário não mexeu nas opções. */
@@ -457,69 +511,66 @@ export class ListPage {
       recurring: this.editDraft.recurring,
       version: this.editDraft.version,
     };
-    await this.run(
-      async () => {
-        await this.api.patch(`/api/items/${item.id}`, body);
-        this.editing.set(null);
-        this.restoreFocus(item.name);
-      },
-      async () => {
-        const updated: Item = {
-          ...item,
-          name,
-          category: body.category,
-          quantityMilli: Math.round(quantity * 1000),
-          unit: body.unit,
-          priceCents,
-          includedInTotal: body.includedInTotal ?? item.includedInTotal,
-        };
-        this.setLocalItems(
-          this.items().map((candidate) => (candidate.id === item.id ? updated : candidate)),
-        );
-        this.editing.set(null);
-        this.restoreFocus(item.name);
-        if (item.id.startsWith('local-')) {
-          // A criação ainda está na fila: corrige o corpo sem perder o clientRequestId.
-          await this.sync.updateItemWrite(item.id, body as unknown as Record<string, unknown>);
-        } else {
-          await this.sync.enqueue({
-            method: 'PATCH',
-            path: `/api/items/${item.id}`,
-            body,
-            itemId: item.id,
-          });
-        }
-        this.notices.info('Sem conexão. A edição vai para o servidor depois.');
-      },
+    const changes: Record<string, unknown> = {
+      name,
+      category: body.category,
+      quantity,
+      unit: body.unit,
+      priceCents,
+      bought: body.bought,
+      includedInTotal: body.includedInTotal,
+      recurring: body.recurring,
+    };
+    const updated: Item = {
+      ...item,
+      name,
+      category: body.category,
+      quantityMilli: Math.round(quantity * 1000),
+      unit: body.unit,
+      priceCents,
+      bought: body.bought ?? item.bought,
+      includedInTotal: body.includedInTotal ?? item.includedInTotal,
+      recurring: body.recurring ?? item.recurring,
+    };
+    this.setLocalItems(
+      this.items().map((candidate) => (candidate.id === item.id ? updated : candidate)),
     );
+    this.editing.set(null);
+    this.restoreFocus(item.name);
+    if (item.id.startsWith('local-')) {
+      // A criação ainda está na fila: corrige o corpo sem perder o clientRequestId.
+      await this.sync.updateItemWrite(item.id, changes);
+    } else {
+      await this.sync.enqueue({
+        method: 'PATCH',
+        path: `/api/items/${item.id}`,
+        itemId: item.id,
+        body: { ...this.itemBody(item), ...changes },
+        changes,
+        baseVersion: item.version,
+      });
+    }
   }
 
   protected async toggleBought(item: Item): Promise<void> {
-    const body = this.itemBody(item, { bought: !item.bought });
-    await this.run(
-      async () => {
-        await this.api.patch(`/api/items/${item.id}`, body);
-      },
-      async () => {
-        this.setLocalItems(
-          this.items().map((candidate) =>
-            candidate.id === item.id ? { ...candidate, bought: !item.bought } : candidate,
-          ),
-        );
-        // Item ainda local: corrige a criação pendente para não perder a marcação.
-        if (item.id.startsWith('local-')) {
-          await this.sync.updateItemWrite(item.id, { bought: !item.bought });
-        } else {
-          await this.sync.enqueue({
-            method: 'PATCH',
-            path: `/api/items/${item.id}`,
-            body,
-            itemId: item.id,
-          });
-        }
-        this.notices.info('Sem conexão. A marcação vai para o servidor depois.');
-      },
+    const bought = !item.bought;
+    this.setLocalItems(
+      this.items().map((candidate) =>
+        candidate.id === item.id ? { ...candidate, bought } : candidate,
+      ),
     );
+    if (item.id.startsWith('local-')) {
+      await this.sync.updateItemWrite(item.id, { bought });
+    } else {
+      await this.sync.enqueue({
+        method: 'PATCH',
+        path: `/api/items/${item.id}`,
+        itemId: item.id,
+        body: { ...this.itemBody(item), bought },
+        changes: { bought },
+        baseVersion: item.version,
+      });
+    }
   }
 
   protected async remove(item: Item): Promise<void> {
@@ -532,25 +583,17 @@ export class ListPage {
     if (!confirmed) {
       return;
     }
-    await this.run(
-      async () => {
-        await this.api.delete(`/api/items/${item.id}`);
-      },
-      async () => {
-        this.setLocalItems(this.items().filter((candidate) => candidate.id !== item.id));
-        if (item.id.startsWith('local-')) {
-          // Remove também a criação pendente, senão o item voltaria ao sincronizar.
-          await this.sync.cancelItem(item.id);
-        } else {
-          await this.sync.enqueue({
-            method: 'DELETE',
-            path: `/api/items/${item.id}`,
-            itemId: item.id,
-          });
-        }
-        this.notices.info('Sem conexão. A remoção vai para o servidor depois.');
-      },
-    );
+    this.setLocalItems(this.items().filter((candidate) => candidate.id !== item.id));
+    if (item.id.startsWith('local-')) {
+      // Remove também a criação pendente, senão o item voltaria ao sincronizar.
+      await this.sync.cancelItem(item.id);
+    } else {
+      await this.sync.enqueue({
+        method: 'DELETE',
+        path: `/api/items/${item.id}`,
+        itemId: item.id,
+      });
+    }
   }
 
   protected async bulk(action: string, silent = false): Promise<void> {
@@ -631,7 +674,7 @@ export class ListPage {
     this.items.set(items);
     const summary = summaryOf(items);
     this.summary.set(summary);
-    void this.offline.saveSnapshot({ items, summary });
+    void this.offline.saveSnapshot(this.sessionUid(), { items, summary }).catch(() => undefined);
   }
 
   private restoreFocus(name?: string): void {

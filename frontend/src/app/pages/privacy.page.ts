@@ -308,6 +308,7 @@ export class PrivacyPage {
     try {
       await this.api.delete('/api/privacy/account');
       this.session.clear();
+      await this.auth.forgetDevice();
       await this.auth.signOut();
       // Sessão anônima nova é criada automaticamente; a lista recomeça vazia.
       await this.router.navigate(['/lista']);

@@ -55,6 +55,8 @@ households/{hid}/names/{nameKey}     índice de unicidade de nome
 households/{hid}/favorites/{id}      favorito
 households/{hid}/purchases/{id}      compra finalizada (TTL 12 meses)
 invites/{sha256(token)}              convite; guarda só o hash (TTL 24h)
+devices/{sha256(chave)}              vínculo aparelho → uid (recuperação de sessão)
+deletions/{uid}                      tombstone de conta excluída (bloqueia /api/me)
 consents/{uid}/records/{id}          consentimento
 auditLogs/{id}                       auditoria pseudonimizada (TTL 12 meses)
 ```
@@ -65,13 +67,15 @@ auditLogs/{id}                       auditoria pseudonimizada (TTL 12 meses)
 
 1. O cliente entra com `signInAnonymously` e obtém um ID token.
 2. Cada requisição envia `Authorization: Bearer <token>`.
-3. `AuthFilter` valida com `FirebaseTokenVerifier`, que verifica a revogação.
+3. `AuthFilter` valida com `FirebaseTokenVerifier`, que verifica a revogação (com cache de 30 s).
 4. O usuário fica no `SecurityContext`. Nenhuma sessão no servidor.
 5. Antes de liberar o app, o cliente confere o aceite de `TERMS_OF_USE` e `PRIVACY_POLICY` na
    versão vigente. Sem aceite, o gate bloqueia as rotas do app e só as páginas legais abrem.
 6. O backend repete a checagem no `ConsentFilter` para toda rota `/api/`, exceto `/api/privacy/**`
    e `/api/health`; sem aceite, responde `403 consent_required`.
 7. No primeiro `GET /api/me`, o backend cria a família "Minha família" e o vínculo `OWNER`.
+8. Se o Firebase perder a sessão local, o cliente troca a chave do aparelho por um token
+   customizado do uid antigo antes de qualquer `/api/me` (ADR-014).
 
 ### Autorização
 

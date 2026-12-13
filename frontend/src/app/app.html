@@ -1,4 +1,4 @@
-@if (signedIn() && !gateVisible()) {
+@if (signedIn() && !gateVisible() && !recoveryError()) {
   <header>
     <nav class="app-nav" aria-label="Navegação principal">
       <a class="brand" routerLink="/lista">
@@ -32,16 +32,34 @@
       </p>
     </div>
   }
+  @if (recoveryError()) {
+    <div class="alert" role="alert">
+      <p class="flush">{{ recoveryError() }}</p>
+      <div class="row">
+        <button type="button" class="small" (click)="retryRecovery()">Tentar de novo</button>
+        @if (recoveryPermanent()) {
+          <button type="button" class="small" (click)="startFresh()">
+            Começar uma família nova
+          </button>
+        }
+      </div>
+      <p class="small muted flush">
+        A família antiga continua no servidor. Outro membro pode gerar um convite para você voltar.
+      </p>
+    </div>
+  }
   @if (fatalError()) {
     <div class="alert" role="alert">
       <p class="flush">{{ fatalError() }}</p>
       <button type="button" class="small" (click)="resetSession()">Recomeçar sessão</button>
     </div>
   }
-  @if (gateVisible()) {
-    <app-legal-gate />
-  } @else {
-    <router-outlet />
+  @if (!recoveryError()) {
+    @if (gateVisible()) {
+      <app-legal-gate />
+    } @else {
+      <router-outlet />
+    }
   }
 </main>
 
@@ -54,7 +72,7 @@
 <app-toast />
 <app-confirm-dialog />
 
-@if (signedIn() && !gateVisible()) {
+@if (signedIn() && !gateVisible() && !recoveryError()) {
   <nav class="tabbar" aria-label="Seções do app">
     @for (item of nav; track item.path) {
       <a [routerLink]="item.path" routerLinkActive="active">

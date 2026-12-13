@@ -2,7 +2,7 @@
   <div class="grow">
     <h1>{{ householdName() }}</h1>
   </div>
-  <button class="ghost icon" type="button" (click)="load(true)" [disabled]="loading()">
+  <button class="ghost icon" type="button" (click)="load(true, true)" [disabled]="loading()">
     <app-icon name="refresh" />
     <span class="sr-only">Atualizar lista</span>
   </button>
@@ -35,6 +35,14 @@
     <p class="small muted flush" role="status" style="margin-top: 0.6rem">
       {{ pendingLabel() }}
     </p>
+  }
+  @if (failures().length > 0) {
+    <div class="alert" role="alert" style="margin-top: 0.6rem">
+      @for (failure of failures(); track failure) {
+        <p class="flush">{{ failure }}</p>
+      }
+      <p class="small muted flush">O item continua na tela. Remova e adicione de novo.</p>
+    </div>
   }
 </section>
 
@@ -367,6 +375,9 @@
               }
               @if (pendingIds().has(item.id)) {
                 <span class="badge">aguardando conexão</span>
+              }
+              @if (failedIds().has(item.id)) {
+                <span class="badge">não salvo</span>
               }
               @if (updatedByLabel(item); as who) {
                 <span class="badge">por {{ who }}</span>

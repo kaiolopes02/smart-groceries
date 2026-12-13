@@ -9,7 +9,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 class RateLimitFilterTest {
 
-  private final RateLimitFilter filter = new RateLimitFilter(2, 1, 1);
+  private final RateLimitFilter filter = new RateLimitFilter(2, 1, 1, 1);
 
   @Test
   void staticAssetsAreNotCounted() throws Exception {

@@ -22,7 +22,15 @@ describe('SessionService com consentimento pendente', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: AuthService, useValue: { user: () => ({ uid: 'u1' }), token: async () => 't' } },
+        {
+          provide: AuthService,
+          useValue: {
+            user: () => ({ uid: 'u1' }),
+            token: async () => 't',
+            ensureRecovered: async () => undefined,
+            recoveryError: () => '',
+          },
+        },
         { provide: ConsentService, useValue: { requireAcceptance } },
       ],
     });
@@ -58,12 +66,12 @@ describe('SessionService com consentimento pendente', () => {
     http
       .expectOne(url('/api/me'))
       .flush(
-        { title: 'server_error', detail: 'Falha interna.' },
-        { status: 500, statusText: 'Error' },
+        { title: 'bad_request', detail: 'Sessão inválida.' },
+        { status: 400, statusText: 'Bad Request' },
       );
 
     await expect(result).resolves.toBeNull();
-    expect(session.error()).toBe('Falha interna.');
+    expect(session.error()).toBe('Sessão inválida.');
     expect(requireAcceptance).not.toHaveBeenCalled();
   });
 

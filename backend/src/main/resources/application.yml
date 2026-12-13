@@ -27,6 +27,7 @@ app:
   auth:
     mode: ${APP_AUTH_MODE:firebase}
     require-email-verified: ${APP_REQUIRE_EMAIL_VERIFIED:false}
+    token-cache-seconds: ${APP_TOKEN_CACHE_SECONDS:30}
   audit:
     salt: ${APP_AUDIT_SALT:dev-only-salt-change-in-production}
   legal:
@@ -40,6 +41,7 @@ app:
     requests-per-minute: ${APP_RPM:600}
     export-per-minute: ${APP_EXPORT_RPM:5}
     invite-per-minute: ${APP_INVITE_RPM:10}
+    recover-per-minute: ${APP_RECOVER_RPM:20}
   invite:
     ttl-hours: ${APP_INVITE_TTL_HOURS:24}
     max-uses: ${APP_INVITE_MAX_USES:5}

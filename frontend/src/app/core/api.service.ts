@@ -2,24 +2,13 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { ApiError } from './api-error';
 import { AuthService } from './auth.service';
 
 /** Espera entre tentativas quando o servidor está acordando. Total: ~75 s. */
 const COLD_START_DELAYS = [3_000, 6_000, 12_000, 24_000, 30_000];
 
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
-  }
-
-  get isOffline(): boolean {
-    return this.status === 0;
-  }
-}
+export { ApiError } from './api-error';
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
@@ -58,7 +47,16 @@ export class ApiService {
   ): Promise<T> {
     try {
       const token = await this.auth.token();
-      return await this.send<T>(method, path, body, token);
+      try {
+        return await this.send<T>(method, path, body, token);
+      } catch (error) {
+        // Token expirado no meio do voo: renova uma vez e repete a mesma requisição.
+        if (!(error instanceof HttpErrorResponse) || error.status !== 401) {
+          throw error;
+        }
+        const fresh = await this.auth.token(true);
+        return await this.send<T>(method, path, body, fresh);
+      }
     } catch (error) {
       throw this.toApiError(error);
     }
@@ -105,24 +103,23 @@ export class ApiService {
   }
 
   private toApiError(error: unknown): ApiError {
+    if (error instanceof ApiError) {
+      return error;
+    }
     if (error instanceof HttpErrorResponse) {
       if (error.status === 0) {
         return new ApiError(0, 'network_error', 'Sem conexão com o servidor.');
       }
       const problem = error.error as { title?: string; detail?: string } | null;
       const code = problem?.title ?? `http_${error.status}`;
-      if (error.status === 401) {
-        // Sem sessão válida nada mais funciona: recomeça uma vez e recarrega.
-        this.auth.recoverOnce();
-      }
       const detail =
         problem?.detail ??
         (error.status === 401
-          ? 'Sessão não iniciada. Recarregue a página.'
+          ? 'Sua sessão precisa ser renovada. Tente de novo.'
           : 'Não foi possível concluir a operação.');
       return new ApiError(error.status, code, detail);
     }
     // Falha antes da requisição: token anônimo não pôde ser obtido.
-    return new ApiError(401, 'token_error', 'Sessão expirada. Use "Recomeçar sessão".');
+    return new ApiError(401, 'token_error', 'Sessão expirada. Tente de novo.');
   }
 }

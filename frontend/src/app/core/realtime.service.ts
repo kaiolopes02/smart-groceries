@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { environment } from '../../environments/environment';
+import { ApiError } from './api-error';
 import { AuthService } from './auth.service';
 
 export type RealtimeStatus = 'connecting' | 'live' | 'reconnecting' | 'offline';
@@ -17,7 +18,8 @@ export class RealtimeService {
 
   private controller: AbortController | null = null;
   private retry = 0;
-  private stopped = false;
+  private stopped = true;
+  private listenersBound = false;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -26,6 +28,7 @@ export class RealtimeService {
       return;
     }
     this.stopped = false;
+    this.bindWakeListeners();
     this.connect();
   }
 
@@ -39,6 +42,42 @@ export class RealtimeService {
     }
     this.clearPolling();
     this.status.set('offline');
+  }
+
+  /** Voltar de tela apagada precisa reabrir o fluxo na hora, não no próximo backoff. */
+  private bindWakeListeners(): void {
+    if (this.listenersBound || typeof window === 'undefined') {
+      return;
+    }
+    this.listenersBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        this.wake();
+      }
+    });
+    window.addEventListener('focus', () => this.wake());
+    window.addEventListener('online', () => this.wake());
+  }
+
+  private wake(): void {
+    if (this.stopped) {
+      return;
+    }
+    if (this.status() === 'live') {
+      // Já está ao vivo; o GET imediato cobre eventos perdidos enquanto a aba dormia.
+      this.tick.update((n) => n + 1);
+      return;
+    }
+    this.retry = 0;
+    this.controller?.abort();
+    this.controller = null;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.clearPolling();
+    void this.connect();
+    this.tick.update((n) => n + 1);
   }
 
   private clearPolling(): void {
@@ -56,9 +95,19 @@ export class RealtimeService {
     this.controller = controller;
     this.status.set(this.retry === 0 ? 'connecting' : 'reconnecting');
     try {
-      const token = await this.auth.token();
+      let token: string | null = null;
+      try {
+        token = await this.auth.token();
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.isSessionInvalid) {
+          this.status.set('offline');
+          this.scheduleReconnect();
+          return;
+        }
+      }
       if (!token) {
         this.status.set('offline');
+        this.scheduleReconnect();
         return;
       }
       const response = await fetch(`${environment.apiBase}/api/events`, {

@@ -40,6 +40,11 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/health")
                     .permitAll()
+                    // A chave do aparelho é a prova de posse; não há Bearer para validar.
+                    .requestMatchers(HttpMethod.POST, "/api/devices/recover")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/devices/forget")
+                    .permitAll()
                     .requestMatchers("/error")
                     .permitAll()
                     // Tudo que não é API é o app estático (mesma origem do backend).
