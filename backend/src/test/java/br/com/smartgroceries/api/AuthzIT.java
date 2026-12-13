@@ -19,6 +19,28 @@ class AuthzIT extends ApiIT {
   }
 
   @Test
+  void sameOriginWithOriginHeaderIsNotRejectedByCors() throws Exception {
+    // Simula o proxy: a requisição chega em HTTP, mas o navegador enxerga HTTPS.
+    mvc.perform(
+            get("/api/health")
+                .header("Host", "smart-groceries-api.onrender.com")
+                .header("X-Forwarded-Proto", "https")
+                .header("Origin", "https://smart-groceries-api.onrender.com"))
+        .andExpect(status().isOk())
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                .string(
+                    "Access-Control-Allow-Origin",
+                    "https://smart-groceries-api.onrender.com"));
+  }
+
+  @Test
+  void foreignOriginIsStillRejected() throws Exception {
+    mvc.perform(get("/api/health").header("Origin", "https://evil.example"))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
   void everyApiEndpointRequiresToken() throws Exception {
     mvc.perform(get("/api/items")).andExpect(status().isUnauthorized());
     mvc.perform(get("/api/me")).andExpect(status().isUnauthorized());

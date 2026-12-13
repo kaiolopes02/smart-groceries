@@ -3,6 +3,7 @@ package br.com.smartgroceries.config;
 import br.com.smartgroceries.security.AuthFilter;
 import br.com.smartgroceries.web.ConsentFilter;
 import br.com.smartgroceries.web.RateLimitFilter;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
@@ -111,8 +112,40 @@ public class SecurityConfig {
         List.of("Authorization", "Content-Type", "X-Firebase-AppCheck", "Idempotency-Key"));
     config.setExposedHeaders(List.of("Retry-After"));
     config.setMaxAge(3600L);
-    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+    UrlBasedCorsConfigurationSource source =
+        new UrlBasedCorsConfigurationSource() {
+          @Override
+          public CorsConfiguration getCorsConfiguration(HttpServletRequest request) {
+            CorsConfiguration config = super.getCorsConfiguration(request);
+            String origin = request.getHeader("Origin");
+            // Module scripts enviam Origin até na mesma origem. Sem esta liberação,
+            // um env var de CORS incompleto derruba todos os chunks do app.
+            if (config != null && origin != null && sameOrigin(request, origin)) {
+              CorsConfiguration same = new CorsConfiguration(config);
+              same.addAllowedOrigin(origin);
+              return same;
+            }
+            return config;
+          }
+        };
     source.registerCorsConfiguration("/**", config);
     return source;
+  }
+
+  private static boolean sameOrigin(HttpServletRequest request, String origin) {
+    String proto = request.getHeader("X-Forwarded-Proto");
+    String scheme =
+        proto != null && !proto.isBlank() ? proto.split(",")[0].trim() : request.getScheme();
+    String host = request.getHeader("Host");
+    if (host == null || host.isBlank()) {
+      host = request.getServerName();
+      int port = request.getServerPort();
+      boolean standard =
+          ("http".equals(scheme) && port == 80) || ("https".equals(scheme) && port == 443);
+      if (!standard) {
+        host += ":" + port;
+      }
+    }
+    return (scheme + "://" + host).equalsIgnoreCase(origin);
   }
 }
