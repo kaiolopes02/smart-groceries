@@ -155,6 +155,19 @@ class PrivacyIT extends ApiIT {
   }
 
   @Test
+  void deletingTwiceFinishesAnInterruptedDeletion() throws Exception {
+    String uid = newUid();
+    createHousehold(uid, "Casa");
+
+    mvc.perform(delete("/api/privacy/account").header("Authorization", bearer(uid)))
+        .andExpect(status().isOk());
+    mvc.perform(delete("/api/privacy/account").header("Authorization", bearer(uid)))
+        .andExpect(status().isOk());
+
+    mvc.perform(get("/api/me").header("Authorization", bearer(uid))).andExpect(status().isGone());
+  }
+
+  @Test
   void deletingSoleOwnerRemovesHousehold() throws Exception {
     String uid = newUid();
     createHousehold(uid, "Casa");

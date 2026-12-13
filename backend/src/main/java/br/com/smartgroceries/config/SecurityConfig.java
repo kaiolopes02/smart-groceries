@@ -102,8 +102,10 @@ public class SecurityConfig {
   public CorsConfigurationSource corsConfigurationSource(
       @Value("${app.cors.allowed-origins}") String allowedOrigins) {
     CorsConfiguration config = new CorsConfiguration();
-    config.setAllowedOrigins(
+    // Padrões aceitam "*" com credenciais; o cookie de aparelho precisa de credentials.
+    config.setAllowedOriginPatterns(
         Arrays.stream(allowedOrigins.split(",")).map(String::trim).filter(s -> !s.isBlank()).toList());
+    config.setAllowCredentials(true);
     config.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));
     config.setAllowedHeaders(
         List.of("Authorization", "Content-Type", "X-Firebase-AppCheck", "Idempotency-Key"));

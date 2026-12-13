@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
@@ -13,11 +14,15 @@ describe('SessionService com consentimento pendente', () => {
   let session: SessionService;
   let http: HttpTestingController;
   let requireAcceptance: ReturnType<typeof vi.fn>;
+  let completeDeletion: ReturnType<typeof vi.fn>;
+  let navigate: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     TestBed.resetTestingModule();
     vi.useFakeTimers();
     requireAcceptance = vi.fn();
+    completeDeletion = vi.fn(async () => undefined);
+    navigate = vi.fn(async () => true);
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -29,9 +34,11 @@ describe('SessionService com consentimento pendente', () => {
             token: async () => 't',
             ensureRecovered: async () => undefined,
             recoveryError: () => '',
+            completeDeletion,
           },
         },
         { provide: ConsentService, useValue: { requireAcceptance } },
+        { provide: Router, useValue: { navigate } },
       ],
     });
     session = TestBed.inject(SessionService);
@@ -73,6 +80,25 @@ describe('SessionService com consentimento pendente', () => {
     await expect(result).resolves.toBeNull();
     expect(session.error()).toBe('Sessão inválida.');
     expect(requireAcceptance).not.toHaveBeenCalled();
+  });
+
+  it('conclui uma exclusão interrompida ao receber 410', async () => {
+    const result = session.load();
+    await vi.advanceTimersByTimeAsync(0);
+    http
+      .expectOne(url('/api/me'))
+      .flush(
+        { title: 'account_deleted', status: 410, detail: 'Esta conta foi excluída.' },
+        { status: 410, statusText: 'Gone' },
+      );
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne(url('/api/privacy/account')).flush(null, { status: 200, statusText: 'OK' });
+    await vi.advanceTimersByTimeAsync(0);
+
+    await expect(result).resolves.toBeNull();
+    expect(completeDeletion).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith(['/lista']);
+    expect(session.error()).toBe('');
   });
 
   it('carrega o perfil quando a sessão está liberada', async () => {

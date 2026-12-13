@@ -6,14 +6,16 @@ import { readLocal, writeLocal } from './storage';
 const KEY_LOCAL = 'sg.deviceKey';
 const KEY_META = 'deviceKey';
 const LAST_UID = 'sg.lastUid';
+const COOKIE_OK = 'sg.cookieOk';
 const TIMEOUT_MS = 75_000;
 
 export type RecoveryResult =
   { token: string } | { error: 'not_found' | 'gone' | 'unavailable' | 'invalid' };
 
 /**
- * Chave aleatória que prova a posse da sessão anônima neste navegador.
- * Fica em localStorage e no IndexedDB; o servidor guarda só o hash.
+ * Prova de posse da sessão anônima neste navegador. O servidor guarda só o hash.
+ * O cookie HttpOnly é a prova principal; a chave local é fallback e some após
+ * a primeira recuperação por cookie bem-sucedida.
  */
 @Injectable({ providedIn: 'root' })
 export class DeviceService {
@@ -61,25 +63,62 @@ export class DeviceService {
     try {
       localStorage.removeItem(KEY_LOCAL);
       localStorage.removeItem(LAST_UID);
+      localStorage.removeItem(COOKIE_OK);
     } catch {
       // Storage bloqueado: a chave em memória já foi descartada.
     }
     await this.store.saveMeta(KEY_META, null).catch(() => undefined);
   }
 
-  /** Troca a chave pelo token da sessão antiga. */
+  /** Troca a chave local, ou o cookie, pelo token da sessão antiga. */
   async recover(): Promise<RecoveryResult> {
+    return this.postRecover(await this.storedKey());
+  }
+
+  /** Recupera usando só o cookie HttpOnly; não exige chave legível por JavaScript. */
+  async recoverByCookie(): Promise<RecoveryResult> {
+    return this.postRecover(null);
+  }
+
+  /**
+   * Migração única: confirma que o cookie funciona antes de apagar a chave local.
+   * Sem cookie (bloqueado), a chave continua como fallback.
+   */
+  async migrateToCookie(): Promise<void> {
+    if (readLocal(COOKIE_OK)) {
+      return;
+    }
     const key = await this.storedKey();
     if (!key) {
-      return { error: 'not_found' };
+      return;
     }
+    const result = await this.postRecover(null);
+    if (!('token' in result)) {
+      return;
+    }
+    writeLocal(COOKIE_OK, '1');
+    this.cached = null;
+    try {
+      localStorage.removeItem(KEY_LOCAL);
+    } catch {
+      // Storage bloqueado: sem chave local para remover.
+    }
+    await this.store.saveMeta(KEY_META, null).catch(() => undefined);
+  }
+
+  private async postRecover(key: string | null): Promise<RecoveryResult> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
       const response = await fetch(`${environment.apiBase}/api/devices/recover`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deviceKey: key }),
+        credentials: 'include',
+        ...(key
+          ? {
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ deviceKey: key }),
+            }
+          : {}),
         signal: controller.signal,
       });
       if (response.ok) {
@@ -121,19 +160,21 @@ export class DeviceService {
     }
   }
 
-  /** Apaga o vínculo no servidor usando a própria chave; revoga refresh tokens antigos. */
+  /** Apaga o vínculo no servidor usando a chave ou o cookie; revoga refresh tokens antigos. */
   async forget(): Promise<boolean> {
     const key = await this.storedKey();
-    if (!key) {
-      return true;
-    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
       const response = await fetch(`${environment.apiBase}/api/devices/forget`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deviceKey: key }),
+        credentials: 'include',
+        ...(key
+          ? {
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ deviceKey: key }),
+            }
+          : {}),
         signal: controller.signal,
       });
       return response.ok || response.status === 404;
@@ -152,6 +193,7 @@ export class DeviceService {
     try {
       const response = await fetch(`${environment.apiBase}/api/devices`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ deviceKey: key }),
         signal: controller.signal,

@@ -5,6 +5,7 @@ import br.com.smartgroceries.domain.Store;
 import br.com.smartgroceries.domain.Text;
 import br.com.smartgroceries.household.HouseholdService;
 import br.com.smartgroceries.item.ItemService;
+import br.com.smartgroceries.security.TokenVerifier;
 import br.com.smartgroceries.web.ApiException;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
@@ -35,6 +36,7 @@ public class PrivacyService {
   private final ItemService items;
   private final AuditService audit;
   private final FirebaseAuth firebaseAuth;
+  private final TokenVerifier tokenVerifier;
   private final boolean deleteAuthUser;
   private final String termsVersion;
   private final String privacyVersion;
@@ -45,6 +47,7 @@ public class PrivacyService {
       ItemService items,
       AuditService audit,
       FirebaseAuth firebaseAuth,
+      TokenVerifier tokenVerifier,
       @Value("${app.firebase.delete-auth-user}") boolean deleteAuthUser,
       @Value("${app.legal.terms-version:2.0}") String termsVersion,
       @Value("${app.legal.privacy-version:2.0}") String privacyVersion) {
@@ -53,6 +56,7 @@ public class PrivacyService {
     this.items = items;
     this.audit = audit;
     this.firebaseAuth = firebaseAuth;
+    this.tokenVerifier = tokenVerifier;
     this.deleteAuthUser = deleteAuthUser;
     this.termsVersion = termsVersion;
     this.privacyVersion = privacyVersion;
@@ -206,6 +210,7 @@ public class PrivacyService {
   public void deleteAccount(String uid) {
     // Tombstone bloqueia /api/me durante a janela de cache do token. Some se a exclusão falhar.
     Instant now = Instant.now();
+    tokenVerifier.invalidateUid(uid);
     Store.awaitValue(
         store
             .deletion(uid)

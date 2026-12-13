@@ -40,6 +40,7 @@ paths:
     post:
       tags: [aparelho]
       summary: Vincula a chave aleatória deste navegador à sessão atual
+      description: Também grava o cookie HttpOnly `sg_device`, que passa a ser a prova principal.
       requestBody:
         required: true
         content:
@@ -48,6 +49,10 @@ paths:
       responses:
         '200':
           description: Vínculo confirmado
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+              description: '`sg_device`; HttpOnly; SameSite=Lax; Path=/api/devices'
           content:
             application/json:
               schema:
@@ -63,7 +68,7 @@ paths:
       summary: Remove todos os vínculos deste usuário e revoga refresh tokens
       responses:
         '200':
-          description: Vínculos removidos
+          description: Vínculos removidos; o cookie é apagado
         '401': { $ref: '#/components/responses/Unauthorized' }
         '503':
           description: Não foi possível revogar agora
@@ -71,15 +76,22 @@ paths:
   /api/devices/forget:
     post:
       tags: [aparelho]
-      summary: Apaga o vínculo usando a própria chave do aparelho
+      summary: Apaga o vínculo usando a chave do aparelho ou o cookie
       security: []
+      parameters:
+        - in: cookie
+          name: sg_device
+          required: false
+          schema: { type: string }
+          description: Usado quando o corpo é omitido
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema: { $ref: '#/components/schemas/DeviceKey' }
       responses:
-        '200': { description: Vínculo apagado }
+        '200':
+          description: Vínculo apagado; o cookie é limpo
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { description: Chave desconhecida }
         '429': { $ref: '#/components/responses/TooManyRequests' }
@@ -87,16 +99,25 @@ paths:
   /api/devices/recover:
     post:
       tags: [aparelho]
-      summary: Troca a chave do aparelho por um token da sessão original
+      summary: Troca a chave do aparelho, ou o cookie, por um token da sessão original
       security: []
+      parameters:
+        - in: cookie
+          name: sg_device
+          required: false
+          schema: { type: string }
+          description: Usado quando o corpo é omitido
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema: { $ref: '#/components/schemas/DeviceKey' }
       responses:
         '200':
-          description: Token customizado do Firebase
+          description: Token customizado do Firebase; o cookie é renovado
+          headers:
+            Set-Cookie:
+              schema: { type: string }
           content:
             application/json:
               schema:

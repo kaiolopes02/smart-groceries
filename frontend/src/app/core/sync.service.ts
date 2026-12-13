@@ -111,9 +111,13 @@ export class SyncService {
     if (creation && creation.id !== this.inFlightId) {
       await this.store.enqueue({
         ...creation,
+        blocked: false,
         body: { ...(creation.body as Record<string, unknown>), ...changes },
         changes: { ...(creation.changes ?? {}), ...changes },
       });
+      const failed = new Set(this.failedItems());
+      failed.delete(itemId);
+      this.failedItems.set(failed);
       await this.refresh();
       this.scheduleFlush();
       return;
@@ -174,9 +178,11 @@ export class SyncService {
       return;
     }
     await this.adoptLegacy(uid);
-    const writes = writesForUid(await this.store.listQueue(), uid);
+    const queued = writesForUid(await this.store.listQueue(), uid);
+    // Bloqueados esperam correção do usuário; não travam as próximas escritas.
+    const writes = queued.filter((write) => !write.blocked);
     if (writes.length === 0) {
-      this.pendingCount.set(0);
+      this.pendingCount.set(queued.length);
       return;
     }
     const done: string[] = [];
@@ -416,8 +422,14 @@ export class SyncService {
           : 'Uma edição não pôde ser salva no servidor.',
     );
     this.failures.set([...new Set([...this.failures(), ...messages])].slice(-MAX_FAILURES));
-    // Erro definitivo não trava a fila: sai dela para as próximas tentativas passarem.
-    await this.store.removeFromQueue(failed.map((write) => write.id));
+    // POST recusado guarda o corpo para o usuário corrigir; os demais erros definitivos saem.
+    const blocked = failed.filter((write) => write.method === 'POST');
+    for (const write of blocked) {
+      await this.store.enqueue({ ...write, blocked: true });
+    }
+    await this.store.removeFromQueue(
+      failed.filter((write) => write.method !== 'POST').map((write) => write.id),
+    );
     await this.refresh();
   }
 }

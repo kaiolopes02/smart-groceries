@@ -54,6 +54,38 @@ class FirebaseTokenVerifierTest {
   }
 
   @Test
+  void invalidatingAUidForcesTheNextVerification() throws Exception {
+    FirebaseToken token = mock(FirebaseToken.class);
+    when(token.getUid()).thenReturn("u1");
+    when(token.getEmail()).thenReturn(null);
+    when(token.getClaims()).thenReturn(Map.of("firebase.sign_in_provider", "anonymous"));
+    when(auth.verifyIdToken("good", true)).thenReturn(token);
+    FirebaseTokenVerifier verifier = new FirebaseTokenVerifier(auth, 30);
+
+    verifier.verify("good");
+    verifier.invalidateUid("u1");
+    verifier.verify("good");
+
+    verify(auth, times(2)).verifyIdToken("good", true);
+  }
+
+  @Test
+  void invalidatingAnotherUidKeepsTheCache() throws Exception {
+    FirebaseToken token = mock(FirebaseToken.class);
+    when(token.getUid()).thenReturn("u1");
+    when(token.getEmail()).thenReturn(null);
+    when(token.getClaims()).thenReturn(Map.of("firebase.sign_in_provider", "anonymous"));
+    when(auth.verifyIdToken("good", true)).thenReturn(token);
+    FirebaseTokenVerifier verifier = new FirebaseTokenVerifier(auth, 30);
+
+    verifier.verify("good");
+    verifier.invalidateUid("u2");
+    verifier.verify("good");
+
+    verify(auth, times(1)).verifyIdToken("good", true);
+  }
+
+  @Test
   void invalidTokenIsUnauthorized() throws Exception {    when(auth.verifyIdToken(anyString(), anyBoolean()))
         .thenThrow(authException(ErrorCode.UNAUTHENTICATED, AuthErrorCode.INVALID_ID_TOKEN));
     FirebaseTokenVerifier verifier = new FirebaseTokenVerifier(auth, 30);

@@ -67,15 +67,19 @@ auditLogs/{id}                       auditoria pseudonimizada (TTL 12 meses)
 
 1. O cliente entra com `signInAnonymously` e obtém um ID token.
 2. Cada requisição envia `Authorization: Bearer <token>`.
-3. `AuthFilter` valida com `FirebaseTokenVerifier`, que verifica a revogação (com cache de 30 s).
+3. `AuthFilter` valida com `FirebaseTokenVerifier`, que verifica a revogação (cache de 30 s,
+   invalidado na hora por `invalidateUid` em revogação e exclusão).
 4. O usuário fica no `SecurityContext`. Nenhuma sessão no servidor.
 5. Antes de liberar o app, o cliente confere o aceite de `TERMS_OF_USE` e `PRIVACY_POLICY` na
    versão vigente. Sem aceite, o gate bloqueia as rotas do app e só as páginas legais abrem.
 6. O backend repete a checagem no `ConsentFilter` para toda rota `/api/`, exceto `/api/privacy/**`
    e `/api/health`; sem aceite, responde `403 consent_required`.
 7. No primeiro `GET /api/me`, o backend cria a família "Minha família" e o vínculo `OWNER`.
-8. Se o Firebase perder a sessão local, o cliente troca a chave do aparelho por um token
-   customizado do uid antigo antes de qualquer `/api/me` (ADR-014).
+8. No primeiro boot, o cliente tenta recuperar o uid antigo pelo cookie HttpOnly `sg_device`
+   (ADR-016) ou, em clientes antigos, pela chave local. A chave local é apagada depois que o
+   cookie devolve um token. Sem vínculo, o cliente segue anônimo e registra a chave.
+9. `POST /api/devices/recover` e `/forget` aceitam corpo ou cookie; o cookie é `HttpOnly`,
+   `SameSite=Lax` e restrito a `/api/devices`.
 
 ### Autorização
 

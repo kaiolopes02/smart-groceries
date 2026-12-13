@@ -43,6 +43,14 @@ public class FirebaseTokenVerifier implements TokenVerifier {
   }
 
   @Override
+  public void invalidateUid(String uid) {
+    if (uid == null || uid.isBlank()) {
+      return;
+    }
+    cache.entrySet().removeIf(entry -> uid.equals(entry.getValue().user().uid()));
+  }
+
+  @Override
   public AppUser verify(String token) {
     if (token == null || token.isBlank()) {
       throw ApiException.unauthorized();

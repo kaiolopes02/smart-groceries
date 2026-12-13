@@ -39,6 +39,8 @@ function devices(overrides: Partial<Record<keyof DeviceService, unknown>> = {}) 
     lastUid: () => null,
     setLastUid: vi.fn(),
     recover: async () => ({ error: 'not_found' }),
+    recoverByCookie: async () => ({ error: 'not_found' }),
+    migrateToCookie: async () => undefined,
     register: async () => true,
     revoke: async () => true,
     forget: async () => true,
@@ -108,6 +110,39 @@ describe('AuthService identidade', () => {
 
     expect(auth.user()?.uid).toBe('old-uid');
     expect(device.setLastUid).toHaveBeenCalledWith('old-uid');
+    expect(auth.recoveryError()).toBe('');
+  });
+
+  it('recupera a família pelo cookie quando o storage local foi limpo', async () => {
+    const anon = user('anon-new', async () => 'token');
+    const old = user('old-uid', async () => 'token');
+    mocks.state.currentUser = anon;
+    mocks.signInWithCustomToken.mockResolvedValue({ user: old });
+    const device = devices({
+      storedKey: async () => null,
+      lastUid: () => null,
+      recoverByCookie: async () => ({ token: 'custom-token' }),
+    });
+    const auth = setup(device);
+    await auth.ready;
+
+    expect(auth.user()?.uid).toBe('old-uid');
+    expect(device.setLastUid).toHaveBeenCalledWith('old-uid');
+    expect(auth.recoveryError()).toBe('');
+  });
+
+  it('não cria chave nova quando a sessão e o vínculo continuam válidos', async () => {
+    mocks.state.currentUser = user('u1', async () => 'token');
+    const device = devices({
+      storedKey: async () => null,
+      lastUid: () => 'u1',
+      register: vi.fn(async () => true),
+    });
+    const auth = setup(device);
+    await auth.ready;
+    await auth.ensureDeviceRegistered();
+
+    expect(device.register).not.toHaveBeenCalled();
     expect(auth.recoveryError()).toBe('');
   });
 

@@ -26,16 +26,19 @@ public class DeviceService {
   private final Store store;
   private final FirebaseAuth auth;
   private final AuditService audit;
+  private final TokenVerifier verifier;
   private final int maxDevices;
 
   public DeviceService(
       Store store,
       FirebaseAuth auth,
       AuditService audit,
+      TokenVerifier verifier,
       @Value("${app.limits.max-devices:10}") int maxDevices) {
     this.store = store;
     this.auth = auth;
     this.audit = audit;
+    this.verifier = verifier;
     this.maxDevices = maxDevices;
   }
 
@@ -91,6 +94,7 @@ public class DeviceService {
     String uid = Store.str(doc, "uid");
     Store.awaitValue(store.device(hash).delete());
     if (uid != null && !uid.isBlank()) {
+      verifier.invalidateUid(uid);
       try {
         auth.revokeRefreshTokens(uid);
       } catch (FirebaseAuthException e) {
@@ -111,6 +115,7 @@ public class DeviceService {
     for (var doc : docs) {
       Store.awaitValue(doc.getReference().delete());
     }
+    verifier.invalidateUid(uid);
     try {
       auth.revokeRefreshTokens(uid);
     } catch (FirebaseAuthException e) {

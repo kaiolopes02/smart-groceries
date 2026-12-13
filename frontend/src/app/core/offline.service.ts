@@ -26,6 +26,8 @@ export interface QueuedWrite {
   /** Versão conhecida quando a intenção foi criada. */
   baseVersion?: number;
   attempts?: number;
+  /** Erro definitivo: fica na fila para correção, mas não é reenviado sozinho. */
+  blocked?: boolean;
 }
 
 /** Entradas legadas (sem uid) ficam disponíveis para a sessão que está migrando. */

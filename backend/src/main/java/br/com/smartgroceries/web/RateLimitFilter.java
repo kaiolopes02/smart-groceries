@@ -25,6 +25,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class RateLimitFilter extends OncePerRequestFilter {
 
   private static final long WINDOW_MS = 60_000;
+  /** Teto defensivo: IPs forjados não podem crescer o mapa sem limite. */
+  private static final int MAX_KEYS = 50_000;
   private final Map<String, Deque<Long>> hits = new ConcurrentHashMap<>();
   private final int general;
   private final int export;
@@ -70,8 +72,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
     String key =
         bucket + ":"
             + (path.equals("/api/devices/recover") || path.equals("/api/devices/forget")
-                ? "ip:" + request.getRemoteAddr()
+                ? "ip:" + clientIp(request)
                 : identity(request));
+    if (hits.size() >= MAX_KEYS) {
+      hits.clear();
+    }
     long now = System.currentTimeMillis();
     int maxHits = limit;
     boolean[] limited = new boolean[1];
@@ -115,6 +120,24 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return window.isEmpty() ? null : window;
           });
     }
+  }
+
+  /**
+   * O proxy appende o IP do cliente no fim do X-Forwarded-For. Ler o último hop impede
+   * que um valor forjado à esquerda escolha o bucket. Sem header, vale o socket.
+   */
+  private static String clientIp(HttpServletRequest request) {
+    String header = request.getHeader("X-Forwarded-For");
+    if (header != null) {
+      String[] hops = header.split(",");
+      for (int i = hops.length - 1; i >= 0; i--) {
+        String hop = hops[i].trim();
+        if (!hop.isEmpty() && hop.length() <= 45 && hop.matches("[0-9a-fA-F:.]+")) {
+          return hop;
+        }
+      }
+    }
+    return request.getRemoteAddr();
   }
 
   private String identity(HttpServletRequest request) {

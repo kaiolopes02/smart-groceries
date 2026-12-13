@@ -43,10 +43,29 @@ class RateLimitFilterTest {
     assertThat(calls.get()).isEqualTo(5);
   }
 
+  @Test
+  void recoverUsesTheAppendedProxyHopAsTheBucket() throws Exception {
+    AtomicInteger calls = new AtomicInteger();
+    request("/api/devices/recover", "10.0.0.1", calls, "1.1.1.1, 9.9.9.9");
+    MockHttpServletResponse blocked =
+        request("/api/devices/recover", "10.0.0.1", calls, "2.2.2.2, 9.9.9.9");
+
+    assertThat(calls.get()).isOne();
+    assertThat(blocked.getStatus()).isEqualTo(429);
+  }
+
   private MockHttpServletResponse request(String uri, String ip, AtomicInteger calls)
       throws Exception {
+    return request(uri, ip, calls, null);
+  }
+
+  private MockHttpServletResponse request(
+      String uri, String ip, AtomicInteger calls, String forwardedFor) throws Exception {
     MockHttpServletRequest request = new MockHttpServletRequest("GET", uri);
     request.setRemoteAddr(ip);
+    if (forwardedFor != null) {
+      request.addHeader("X-Forwarded-For", forwardedFor);
+    }
     MockHttpServletResponse response = new MockHttpServletResponse();
     filter.doFilter(request, response, (req, res) -> calls.incrementAndGet());
     return response;

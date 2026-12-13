@@ -1,4 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { ApiError, ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { ConsentService } from './consent.service';
@@ -9,6 +10,7 @@ export class SessionService {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly consent = inject(ConsentService);
+  private readonly router = inject(Router);
 
   readonly profile = signal<Profile | null>(null);
   readonly loading = signal(false);
@@ -35,6 +37,17 @@ export class SessionService {
       return profile;
     } catch (error) {
       this.profile.set(null);
+      if (error instanceof ApiError && error.status === 410 && error.code === 'account_deleted') {
+        // A exclusão começou mas não terminou. Repetir é idempotente e conclui.
+        const finished = await this.finishDeletion();
+        if (finished) {
+          this.error.set('');
+          await this.router.navigate(['/lista']);
+        } else {
+          this.error.set('A exclusão não terminou. Recarregue a página para tentar de novo.');
+        }
+        return null;
+      }
       if (error instanceof ApiError && error.code === 'consent_required') {
         // O gate assume a tela; isso não é falha de sessão nem derruba o boot.
         this.error.set('');
@@ -67,5 +80,21 @@ export class SessionService {
 
   clear(): void {
     this.profile.set(null);
+  }
+
+  /** Completa uma exclusão interrompida; 401/403/404 significam que já não há o que apagar. */
+  private async finishDeletion(): Promise<boolean> {
+    try {
+      await this.api.delete('/api/privacy/account');
+    } catch (error) {
+      const done =
+        error instanceof ApiError &&
+        (error.status === 401 || error.status === 403 || error.status === 404);
+      if (!done) {
+        return false;
+      }
+    }
+    await this.auth.completeDeletion();
+    return true;
   }
 }

@@ -308,9 +308,8 @@ export class PrivacyPage {
     try {
       await this.api.delete('/api/privacy/account');
       this.session.clear();
-      await this.auth.forgetDevice();
-      await this.auth.signOut();
       // Sessão anônima nova é criada automaticamente; a lista recomeça vazia.
+      await this.auth.completeDeletion();
       await this.router.navigate(['/lista']);
     } catch (error) {
       this.notices.error(error instanceof ApiError ? error.message : 'Não foi possível excluir.');

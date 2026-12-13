@@ -28,7 +28,8 @@ class DeviceServiceTest {
   private final Store store = mock(Store.class);
   private final FirebaseAuth auth = mock(FirebaseAuth.class);
   private final AuditService audit = mock(AuditService.class);
-  private final DeviceService service = new DeviceService(store, auth, audit, 10);
+  private final TokenVerifier verifier = mock(TokenVerifier.class);
+  private final DeviceService service = new DeviceService(store, auth, audit, verifier, 10);
 
   @Test
   void keyMustLookLikeARealSecret() {
@@ -63,6 +64,7 @@ class DeviceServiceTest {
     service.forget("a".repeat(43));
 
     verify(auth).revokeRefreshTokens("u1");
+    verify(verifier).invalidateUid("u1");
   }
 
   @Test

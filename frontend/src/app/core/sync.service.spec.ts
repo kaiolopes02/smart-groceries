@@ -176,16 +176,49 @@ describe('SyncService', () => {
     expect(store.writes).toHaveLength(0);
   });
 
-  it('não descarta conflito de nome: fica visível como falha', async () => {
+  it('não descarta criação recusada: fica bloqueada para correção', async () => {
     const store = fakeStore([write({ method: 'POST', path: '/api/items', changes: undefined })]);
-    const { service } = setup(store, async () => {
+    const { service, api } = setup(store, async () => {
       throw new ApiError(409, 'duplicate_name', 'Já existe.');
     });
 
     await service.flush();
 
-    expect(store.writes).toHaveLength(0);
+    expect(store.writes).toHaveLength(1);
+    expect(store.writes[0].blocked).toBe(true);
     expect(service.failures().length).toBe(1);
+
+    await service.flush();
+    expect(api.request).toHaveBeenCalledOnce();
+  });
+
+  it('corrigir a criação bloqueada reenvia o corpo novo', async () => {
+    let failing = true;
+    const store = fakeStore([
+      write({
+        id: 'w1',
+        method: 'POST',
+        path: '/api/items',
+        itemId: 'local-1',
+        body: { name: 'Leite', clientRequestId: 'abc' },
+        changes: undefined,
+      }),
+    ]);
+    const { service, api } = setup(store, async () => {
+      if (failing) {
+        throw new ApiError(422, 'invalid_item', 'Item inválido.');
+      }
+      return { ...item, id: 'srv-1', version: 0 };
+    });
+
+    await service.flush();
+    failing = false;
+    await service.updateItemWrite('local-1', { name: 'Leite integral' });
+    await service.flush();
+
+    expect(api.request).toHaveBeenCalledTimes(2);
+    expect(store.writes).toHaveLength(0);
+    expect(service.failedItems().size).toBe(0);
   });
 
   it('enfileirar já dispara o envio quando está online', async () => {

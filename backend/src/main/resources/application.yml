@@ -10,7 +10,9 @@ spring:
 
 server:
   port: ${PORT:8080}
-  forward-headers-strategy: framework
+  # O app lê X-Forwarded-For/Proto diretamente; o filtro padrão esconderia o header
+  # e o rate limit cairia no IP do proxy.
+  forward-headers-strategy: none
   max-http-request-header-size: 16KB
   error:
     include-message: never

@@ -48,6 +48,8 @@ export class AuthService {
   private tokenPromise: Promise<string | null> | null = null;
   private recoveryPromise: Promise<void> | null = null;
   private recovered = false;
+  /** Recuperou pelo cookie HttpOnly: não precisa registrar uma chave nova. */
+  private recoveredByDevice = false;
 
   constructor() {
     if (environment.useEmulators) {
@@ -96,6 +98,7 @@ export class AuthService {
   /** Sai da sessão atual e cria uma anônima nova. */
   async signOut(): Promise<void> {
     this.recovered = false;
+    this.recoveredByDevice = false;
     await firebaseSignOut(this.auth);
     this.user.set(null);
     try {
@@ -112,6 +115,14 @@ export class AuthService {
     await this.offline.clearAll().catch(() => undefined);
   }
 
+  /** Depois de excluir (ou terminar uma exclusão interrompida), recomeça anônimo. */
+  async completeDeletion(): Promise<void> {
+    await this.forgetDevice();
+    this.recovered = false;
+    this.recoveredByDevice = false;
+    await this.signOut();
+  }
+
   /** Falha de recuperação: o usuário escolhe começar uma família nova de propósito. */
   async startFresh(): Promise<void> {
     const forgotten = await this.devices.forget();
@@ -126,6 +137,7 @@ export class AuthService {
     this.recoveryError.set('');
     this.recoveryPermanent.set(false);
     this.recovered = true;
+    this.recoveredByDevice = false;
     await this.reset();
   }
 
@@ -152,7 +164,12 @@ export class AuthService {
   /** Vincula a chave do aparelho ao uid atual; roda depois do aceite legal. */
   async ensureDeviceRegistered(): Promise<void> {
     const user = this.user();
-    if (!user || this.recoveryError()) {
+    if (!user || this.recoveryError() || this.recoveredByDevice) {
+      return;
+    }
+    const key = await this.devices.storedKey();
+    // Sem chave e com a mesma sessão de antes: o vínculo já existe, nada a refazer.
+    if (!key && this.devices.lastUid() === user.uid) {
       return;
     }
     try {
@@ -166,6 +183,8 @@ export class AuthService {
         this.recovered = true;
         this.recoveryError.set('');
         this.recoveryPermanent.set(false);
+        // Só apaga a chave local depois de o cookie devolver um token.
+        await this.devices.migrateToCookie();
       }
     } catch {
       // Sem rede: a chave fica guardada e o vínculo é tentado no próximo boot.
@@ -207,38 +226,42 @@ export class AuthService {
   private async recoverIfNeeded(user: User): Promise<void> {
     const key = await this.devices.storedKey();
     const lastUid = this.devices.lastUid();
-    if (!key) {
-      if (lastUid && lastUid !== user.uid) {
-        // Sabemos que havia família, mas a prova do aparelho sumiu: não recriar em silêncio.
-        this.recoveryPermanent.set(true);
-        this.recoveryError.set(
-          'A chave deste aparelho foi apagada. Peça um convite a um membro da família.',
-        );
-        return;
-      }
-      this.recovered = true;
-      return;
-    }
+
+    // Mesma sessão de antes: o Firebase não perdeu o uid, não há o que recuperar.
     if (lastUid === user.uid) {
       this.recovered = true;
       return;
     }
-    const result = await this.devices.recover();
-    if ('token' in result) {
-      try {
-        const credential = await signInWithCustomToken(this.auth, result.token);
-        this.user.set(credential.user);
-        this.devices.setLastUid(credential.user.uid);
-        this.recovered = true;
-        this.recoveryError.set('');
-        this.recoveryPermanent.set(false);
+
+    if (!key) {
+      // Sem chave local, o cookie HttpOnly pode guardar a família (dados locais limpos).
+      const byCookie = await this.devices.recoverByCookie();
+      if ('token' in byCookie) {
+        await this.useRecoveredToken(byCookie.token, true);
         return;
-      } catch {
+      }
+      if (!lastUid) {
+        // Nada conhecido para recuperar: primeira visita ou cookie também limpo.
+        this.recovered = true;
+        return;
+      }
+      if (byCookie.error === 'unavailable') {
         this.recoveryError.set(
-          'Não foi possível restaurar sua família agora. Tente de novo em instantes.',
+          'Sem conexão para restaurar sua família. Vamos tentar de novo assim que a rede voltar.',
         );
         return;
       }
+      this.recoveryPermanent.set(true);
+      this.recoveryError.set(
+        'A chave deste aparelho foi apagada. Peça um convite a um membro da família.',
+      );
+      return;
+    }
+
+    const result = await this.devices.recover();
+    if ('token' in result) {
+      await this.useRecoveredToken(result.token, false);
+      return;
     }
     // A chave existe mas o vínculo no servidor não: primeira subida antes do registro.
     if (!lastUid && result.error === 'not_found') {
@@ -252,6 +275,22 @@ export class AuthService {
           ? 'Sem conexão para restaurar sua família. Vamos tentar de novo assim que a rede voltar.'
           : 'Não foi possível restaurar sua família neste aparelho. Peça um convite a um membro.',
     );
+  }
+
+  private async useRecoveredToken(token: string, byCookie: boolean): Promise<void> {
+    try {
+      const credential = await signInWithCustomToken(this.auth, token);
+      this.user.set(credential.user);
+      this.devices.setLastUid(credential.user.uid);
+      this.recovered = true;
+      this.recoveredByDevice = byCookie;
+      this.recoveryError.set('');
+      this.recoveryPermanent.set(false);
+    } catch {
+      this.recoveryError.set(
+        'Não foi possível restaurar sua família agora. Tente de novo em instantes.',
+      );
+    }
   }
 
   private async readToken(user: User, forceRefresh: boolean): Promise<string> {
