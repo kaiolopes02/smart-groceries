@@ -65,10 +65,12 @@
         (input)="nameError.set('')"
         [(ngModel)]="draft.name"
       />
-      <button class="primary icon" type="submit" [disabled]="busy()">
-        <app-icon name="plus" />
-        <span class="sr-only">Adicionar</span>
-      </button>
+      @if (!optionsOpen()) {
+        <button class="primary icon" type="submit" [disabled]="busy()">
+          <app-icon name="plus" />
+          <span class="sr-only">Adicionar</span>
+        </button>
+      }
     </div>
     @if (nameError()) {
       <p class="field-error" id="new-name-error" role="alert">{{ nameError() }}</p>
@@ -79,7 +81,7 @@
       }
     </datalist>
 
-    <details class="more">
+    <details class="more" (toggle)="setOptionsOpen($event)">
       <summary>Mais opções</summary>
       <div class="grid-2">
         <div>
@@ -152,6 +154,10 @@
       @if (draftPreview(); as preview) {
         <p class="small muted flush" role="status">{{ preview }}</p>
       }
+      <button class="primary more-add" type="submit" [disabled]="busy()">
+        <app-icon name="plus" [size]="18" />
+        Adicionar
+      </button>
     </details>
   </form>
 </section>
@@ -277,7 +283,7 @@
     @for (item of visible(); track item.id) {
       @if (editing()?.id === item.id) {
         <form class="edit-row" (ngSubmit)="saveEdit()" novalidate>
-          <div>
+          <div class="edit-name">
             <label for="edit-name">Nome</label>
             <input
               id="edit-name"
@@ -292,6 +298,14 @@
             @if (editNameError()) {
               <p class="field-error" id="edit-name-error" role="alert">{{ editNameError() }}</p>
             }
+          </div>
+          <div>
+            <label for="edit-category">Categoria</label>
+            <select id="edit-category" name="editCategory" [(ngModel)]="editDraft.category">
+              @for (category of categories; track category) {
+                <option [ngValue]="category">{{ label[category] }}</option>
+              }
+            </select>
           </div>
           <div>
             <label for="edit-quantity">{{ editDraft.unit === 'KG' ? 'Peso (kg)' : 'Qtd.' }}</label>

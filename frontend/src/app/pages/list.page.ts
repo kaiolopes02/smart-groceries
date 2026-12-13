@@ -88,6 +88,7 @@ export class ListPage {
   protected readonly search = signal('');
   protected readonly categoryFilter = signal<Category | 'TODAS'>('TODAS');
   protected readonly filtersOpen = signal(false);
+  protected readonly optionsOpen = signal(false);
   protected readonly nameError = signal('');
   protected readonly editNameError = signal('');
   protected readonly quantityError = signal('');
@@ -222,6 +223,10 @@ export class ListPage {
   protected setOrder(order: ListSort): void {
     this.order.set(order);
     writeLocal(SORT_KEY, order);
+  }
+
+  protected setOptionsOpen(event: Event): void {
+    this.optionsOpen.set((event.target as HTMLDetailsElement).open);
   }
 
   protected emptyDraft(): ItemForm {

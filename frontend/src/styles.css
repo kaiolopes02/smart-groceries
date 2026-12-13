@@ -612,6 +612,11 @@ input[type='checkbox']:checked::after {
   color: var(--ink);
 }
 
+.more-add {
+  width: 100%;
+  margin-top: 0.85rem;
+}
+
 .search-row {
   display: flex;
   gap: 0.5rem;
@@ -733,6 +738,10 @@ input[type='checkbox']:checked::after {
   align-items: end;
   padding: 0.75rem 0;
   border-bottom: 1px solid var(--rule);
+}
+
+.edit-row .edit-name {
+  grid-column: 1 / -1;
 }
 
 @media (max-width: 720px) {
