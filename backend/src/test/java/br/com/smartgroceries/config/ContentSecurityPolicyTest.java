@@ -18,7 +18,7 @@ class ContentSecurityPolicyTest {
     assertThat(csp)
         .contains("script-src 'self'")
         .contains("require-trusted-types-for 'script'")
-        .contains("trusted-types angular angular#bundler")
+        .contains("trusted-types angular angular#bundler ngsw")
         .contains("form-action 'none'")
         .contains("worker-src 'self'")
         .contains("upgrade-insecure-requests");

@@ -33,7 +33,7 @@ public class ContentSecurityPolicy implements HeaderWriter {
             + "worker-src 'self'; manifest-src 'self'; "
             + "object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; "
             // Angular cria os próprios chunks; Trusted Types bloqueia sinks DOM com string.
-            + "trusted-types angular angular#bundler; require-trusted-types-for 'script'";
+            + "trusted-types angular angular#bundler ngsw; require-trusted-types-for 'script'";
   }
 
   @Override
