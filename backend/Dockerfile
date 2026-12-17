@@ -1,16 +1,22 @@
 # Build do Angular: usa environment.prod.ts versionado (config pública do Firebase).
 FROM node:22-alpine AS web
 WORKDIR /web
+# Vazio = mesma origem da API (o Spring Boot serve o SPA).
+ARG API_BASE=
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
-RUN npx ng build
+RUN sed -i "s#apiBase: '[^']*'#apiBase: '${API_BASE}'#" src/environments/environment.prod.ts \
+    && grep -q "apiBase: '${API_BASE}'," src/environments/environment.prod.ts \
+    && npx ng build
 
 # Build do backend com o bundle embutido em classpath:/static.
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /app
 COPY backend/.mvn .mvn
 COPY backend/mvnw backend/pom.xml ./
+# O checkout no Windows pode converter o script para CRLF e quebrar o /bin/sh.
+RUN sed -i 's/\r$//' mvnw
 RUN sh ./mvnw -B -DskipTests dependency:go-offline
 COPY backend/src src
 COPY --from=web /web/dist/frontend/browser/ src/main/resources/static/
